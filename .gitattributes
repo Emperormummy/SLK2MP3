@@ -1,0 +1,38 @@
+# 换行符统一：避免 Windows 上 Git 报 "LF will be replaced by CRLF" 之类的警告
+#
+# 仓库里一切都按 LF 存储（GitHub 上也是 LF），检出时再按平台决定；
+# 这样无论谁 clone 到 Windows / macOS / Linux，diff 都不会因为换行符整片变红。
+* text=auto eol=lf
+
+# ---- 必须是 LF 的脚本 ----
+/gradlew          text eol=lf
+*.sh              text eol=lf
+# ---- 必须是 CRLF 的批处理（cmd.exe 对 LF 的 .bat 容错很差）----
+*.bat             text eol=crlf
+*.cmd             text eol=crlf
+
+# ---- 二进制：绝对不做换行符转换，也不做 diff ----
+*.png             binary
+*.jpg             binary
+*.jpeg            binary
+*.webp            binary
+*.gif             binary
+*.ico             binary
+*.ttf             binary
+*.otf             binary
+*.so              binary
+*.a               binary
+*.jar             binary
+*.aar             binary
+*.jks             binary
+*.keystore        binary
+*.zip             binary
+*.apk             binary
+
+# ---- 语言统计：第三方 Silk SDK 代码不计入仓库语言占比 ----
+# （app/src/main/cpp/bind 与 CMakeLists.txt 是本项目自己的，不标 vendored）
+app/src/main/cpp/src/**         linguist-vendored
+app/src/main/cpp/interface/**   linguist-vendored
+app/src/main/cpp/jni_include/** linguist-vendored
+app/src/main/cpp/javah/**       linguist-vendored
+app/src/main/cpp/test/**        linguist-vendored

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- android:sharedUserId="com.termux" -->
+    <!-- minSdk 33 起 READ/WRITE_EXTERNAL_STORAGE 已失效，只需 MANAGE_EXTERNAL_STORAGE -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+    <application
+        android:largeHeap="true"
+        android:name="com.emperormummy.silk.MxApplication"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
+        android:theme="@style/AppTheme">
+        <!--
+            这里**故意不写** android:enableOnBackInvokedCallback。
+            framework（WindowOnBackInvokedDispatcher#isOnBackInvokedCallbackEnabled）的判定顺序是：
+            只要 activity 级声明了这个属性，就直接 return activityInfo 的值，
+            applicationInfo 会被完全忽略。统一只在 <application> 级声明，
+            行为与系统默认值一致，也不会被 ROM 的 activity 级解析坑到。
+        -->
+        <activity android:name="com.emperormummy.silk.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="com.emperormummy.silk.AboutActivity"
+            android:label="@string/open_source">
+        </activity>
+        <activity
+            android:name="com.emperormummy.silk.SilkDecoder"
+            android:label="@string/silk_decoder">
+        </activity>
+        <activity
+            android:name="com.emperormummy.silk.SilkEncoder"
+            android:label="@string/silk_encoder">
+        </activity>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+    </application>
+</manifest>

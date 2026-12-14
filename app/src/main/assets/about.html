@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <meta name="color-scheme" content="light dark">
+  <title>开源许可</title>
+  <style>
+    :root {
+      --fg: #1b1c1e;
+      --fg-dim: #5f6470;
+      --fg-strong: #000000;
+      --line: rgba(0, 0, 0, 0.10);
+      --chip: rgba(0, 0, 0, 0.05);
+      --link: #2f6fed;
+      --bg: transparent;
+    }
+
+    /* 夜间模式：正文强制白色，避免在深色玻璃面板上黑字看不清 */
+    html[data-theme="dark"] {
+      --fg: #FFFFFF;
+      --fg-dim: rgba(255, 255, 255, 0.66);
+      --fg-strong: #FFFFFF;
+      --line: rgba(255, 255, 255, 0.14);
+      --chip: rgba(255, 255, 255, 0.08);
+      --link: #8FB8FF;
+      --bg: transparent;
+    }
+
+    /* 万一没拿到 data-theme（例如被系统重绘），也跟随系统深浅色 */
+    @media (prefers-color-scheme: dark) {
+      html:not([data-theme]) {
+        --fg: #FFFFFF;
+        --fg-dim: rgba(255, 255, 255, 0.66);
+        --fg-strong: #FFFFFF;
+        --line: rgba(255, 255, 255, 0.14);
+        --chip: rgba(255, 255, 255, 0.08);
+        --link: #8FB8FF;
+      }
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      font-family: -apple-system, "Noto Sans SC", "PingFang SC", Roboto, "Helvetica Neue", sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+      padding: 16px 18px 28px;
+      color: var(--fg);
+    }
+
+    a { color: var(--link); text-decoration: none; }
+    a:active { opacity: .6; }
+
+    h1 {
+      font-size: 19px;
+      margin: 0 0 4px;
+      color: var(--fg-strong);
+      letter-spacing: .2px;
+    }
+
+    .sub {
+      color: var(--fg-dim);
+      font-size: 12px;
+      margin: 0 0 18px;
+    }
+
+    h2 {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .4px;
+      color: var(--fg-dim);
+      margin: 22px 0 8px;
+    }
+
+    h3 {
+      font-size: 14px;
+      font-weight: 600;
+      margin: 16px 0 2px;
+      color: var(--fg-strong);
+    }
+
+    p { margin: 6px 0; }
+    ul { margin: 6px 0; padding-left: 18px; }
+    li { margin: 4px 0; }
+
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin: 8px 0 4px;
+    }
+
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      line-height: 1;
+      padding: 4px 7px;
+      border-radius: 20px;
+      background: var(--chip);
+      color: var(--fg-dim);
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    code {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: var(--fg);
+    }
+
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--fg-dim);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin: 8px 0;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid var(--line);
+      margin: 20px 0;
+    }
+
+    .muted { color: var(--fg-dim); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>SLK2MP3</h1>
+  <p class="sub">
+    Silk 语音转换工具 · 全程离线<br>
+    Copyright © 2022 Moieo，修改版 © 2026 Emperormummy
+  </p>
+
+  <h2>本应用许可</h2>
+  <p>
+    本项目基于 <a href="https://github.com/Moieo/Silk-Decoder">Moieo/Silk-Decoder</a>
+    修改而来，遵循 MIT 许可证。
+  </p>
+
+  <pre>MIT License
+
+Copyright (c) 2022 Moieo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+
+  <h2>第三方组件</h2>
+
+  <div class="card">
+    <h3>silk-v3-decoder<span class="tag">MIT</span></h3>
+    <p class="muted">Copyright (c) 2020 Karl Chen · <a href="https://github.com/kn007/silk-v3-decoder">github.com/kn007/silk-v3-decoder</a></p>
+    <p>提供本应用 <code>libsilk.so</code> 的解码与编码能力（JNI 层）。</p>
+  </div>
+
+  <div class="card">
+    <h3>SILK SDK<span class="tag">BSD-3-Clause</span></h3>
+    <p class="muted">Copyright (c) 2006-2012, Skype Limited. All rights reserved.</p>
+    <p>silk-v3-decoder 内嵌的 Skype SILK 编解码实现，随上述项目一并分发。</p>
+  </div>
+
+  <div class="card">
+    <h3>Miuix<span class="tag">Apache-2.0</span></h3>
+    <p class="muted">compose-miuix-ui · <a href="https://github.com/compose-miuix-ui/miuix">github.com/compose-miuix-ui/miuix</a></p>
+    <p>提供 HyperOS / MIUIX 设计语言的 Compose 组件、图标、模糊与连续圆角能力。</p>
+  </div>
+
+  <div class="card">
+    <h3>AndroidX / Jetpack Compose<span class="tag">Apache-2.0</span></h3>
+    <p class="muted">Copyright (c) The Android Open Source Project</p>
+    <p>包含 Compose UI、Foundation、Runtime、Activity Compose、Lifecycle、DocumentFile 等。</p>
+  </div>
+
+  <div class="card">
+    <h3>Kotlin &amp; kotlinx.coroutines<span class="tag">Apache-2.0</span></h3>
+    <p class="muted">Copyright (c) JetBrains s.r.o.</p>
+    <p>语言运行时与协程调度，用于把解码与编码搬离主线程。</p>
+  </div>
+
+  <h2>许可全文</h2>
+
+  <h3>Skype SILK 许可（BSD 三条款）</h3>
+  <pre>Copyright (c) 2006-2012, Skype Limited. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, (subject to the limitations in the disclaimer below)
+are permitted provided that the following conditions are met:
+- Redistributions of source code must retain the above copyright notice,
+this list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+- Neither the name of Skype Limited, nor the names of specific
+contributors, may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED
+BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS ''AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.</pre>
+
+  <h3>Apache License 2.0</h3>
+  <p class="muted">
+    以下组件以 Apache License 2.0 授权：Miuix、AndroidX / Jetpack Compose、Kotlin、kotlinx.coroutines。
+    完整条款见
+    <a href="https://www.apache.org/licenses/LICENSE-2.0">apache.org/licenses/LICENSE-2.0</a>。
+    分发时需保留版权、许可与免责声明，并附带 NOTICE 文件（如有）。
+  </p>
+
+  <hr>
+  <p class="muted">
+    本应用不联网、不上传任何音频；所有解码与编码均在你的设备本地完成。<br>
+    FFmpeg 仅在原项目的历史实现中被引用，当前发行包内不含 FFmpeg 二进制。
+  </p>
+</body>
+</html>

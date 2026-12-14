@@ -1,35 +1,39 @@
-# Gradle files
-.gradle/
-build/
-.kotlin/
+# ---------------- Android / Gradle 构建产物 ----------------
+*.iml
+.gradle
+.kotlin
+/build
+app/build
+app/release
+/captures
+.externalNativeBuild
+.cxx
+/local.properties
 
-# Local configuration file (sdk path, etc)
-local.properties
+# ---------------- IDE ----------------
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
 
-# Log/OS Files
+# ---------------- 本地私有内容（不入库，仅本机保留） ----------------
+# 本地参考资料：Mishka 上游源码副本（Apache-2.0，用于对照移植）、
+# miuix 的 API 反查产物、设备日志等。需要时可以整个删掉，随时能重新拉。
+/_local
+# WorkBuddy 的项目记忆/工作日志
+/.workbuddy
+# 上传用的纯源码副本（由 git 跟踪清单生成，勿手动编辑）
+/_upload
+/_upload_parts
+
+# ---------------- 其它临时文件 ----------------
+# 各种 .tmp_xxx 临时反查目录、日志
+.tmp_*
 *.log
 
-# Android Studio generated files and folders
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
-*.apk
-output-metadata.json
-
-# IntelliJ
-*.iml
-.idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
-
-# Keystore files
-*.jks
-*.keystore
-
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
+# ---------------- 签名信息与密钥库不得入库 ----------------
+/keystore.properties
+/release-key.jks

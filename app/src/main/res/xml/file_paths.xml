@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  输出目录可以被用户改到任意位置（内置存储 / SD 卡 / 自定义文件夹），
+  所以这里把根路径整体映射给 FileProvider，具体的访问仍然由每次
+  Intent 上的 FLAG_GRANT_READ_URI_PERMISSION 逐文件授权。
+-->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <root-path
+        name="storage_root"
+        path="/" />
+</paths>
