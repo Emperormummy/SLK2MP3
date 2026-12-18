@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="PCL.Launcher/Assets/Images/icon.svg" alt="Logo" width="80" height="80">
+<img src="logo.svg" alt="Logo" width="80" height="80">
 
 # SLK2MP3
 
