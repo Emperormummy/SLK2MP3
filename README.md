@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="PCL.Launcher/Assets/Images/icon.svg" alt="Logo" width="80" height="80">
+
 # SLK2MP3
 
 **把微信 / QQ 的 `.slk` 语音还原成能播的音频，也能反过来把本地音频压成 Silk。全程离线。**
