@@ -232,12 +232,9 @@ class MainActivity : ComponentActivity() {
                 onOpenDecoder = { onNavigate(Screen.Decode) },
                 onOpenEncoder = { onNavigate(Screen.Encode) },
                 onOpenLicense = { onNavigate(Screen.License) },
-                onOpenChangelog = { openUrl(context, "https://github.com/Moieo/Silk-Decoder/releases") },
-                onOpenIssues = { openUrl(context, "https://github.com/Moieo/Silk-Decoder/issues") },
-                onOpenAuthor = {
-                    val ok = openUrl(context, "coolmarket://u/1512829")
-                    if (!ok) openUrl(context, "http://www.coolapk.com/u/1512829")
-                },
+                onOpenChangelog = { openUrl(context, "https://github.com/Emperormummy/SLK2MP3/releases") },
+                onOpenIssues = { openUrl(context, "https://github.com/Emperormummy/SLK2MP3/issues") },
+                onOpenAuthor = { openUrl(context, "https://github.com/Emperormummy") },
                 // 显式传入 Activity 作用域实例，不依赖 entry 内的 viewModel()
                 settingsViewModel = settings,
                 onForcePredictiveBackChange = onForcePredictiveBackChange,

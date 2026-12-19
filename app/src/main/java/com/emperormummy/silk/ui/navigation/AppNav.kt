@@ -3,6 +3,8 @@ package com.emperormummy.silk.ui.navigation
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -134,6 +136,10 @@ fun AppNavHost(
         if (style == BackAnimationStyle.ChatGptFade && flowEnabled) warmUpSilkBackgroundCover()
     }
 
+    // 3D 翻转返回的苦力怕彩蛋要用：各 entry 的 scope 由 transformEntry 记进来，
+    // 背景层在绘制阶段读实时进度（延迟读，不触发重组，见 FlipCreeper.kt）。
+    val flipProbe = remember { FlipBackProbe() }
+
     // 两种路径都用 Kotlin 接口委托：Miuix 直接委托 MiuixDefault（只覆写 dismissDirection，
     // 预设里它是 None，也就是默认不允许横滑返回）；其余 20 种风格见 customBackTransition()。
     // style 是 remember 的 key：切换风格只重建这个 transition 实例。
@@ -150,6 +156,7 @@ fun AppNavHost(
                     systemCornerRadius = cornerRadius,
                     dark = dark,
                     flowEnabled = flowEnabled,
+                    probe = flipProbe,
                 )
             }
             base
@@ -163,49 +170,64 @@ fun AppNavHost(
     // 否则露出的是 windowBackground(#070B12)——深色主题下与极光顶部同色看不出来，
     // 浅色主题下就是一道明显的暗边/暗条。
     // 取色与 Glass.kt 的极光背景顶部色（AuroraBackground 里的 `top`）保持一致，改色时两处要同改。
-    val effects: NavDisplayEffects = remember(cornerRadius, dark) {
+    //
+    // 3D 翻转（Flip）风格特殊：它的"空白背景"要被苦力怕彩蛋接管（见 FlipCreeper.kt），
+    // 所以这一档让出 backdropColor（Color.Unspecified = 不画那层底色），改由外层的
+    // FlipCreeperLayer 铺同色底 + 苦力怕。其余风格保持原来的纯色底。
+    val effects: NavDisplayEffects = remember(cornerRadius, dark, style) {
         NavDisplayEffects(
             enableCornerClip = true,
             cornerClipRadius = cornerRadius,
             cornerClipMode = NavCornerClipMode.Leading,
             dimAmount = 0.1f,
-            backdropColor = if (dark) AURORA_TOP_DARK else AURORA_TOP_LIGHT,
+            backdropColor = if (style == BackAnimationStyle.Flip) {
+                Color.Unspecified
+            } else if (dark) {
+                AURORA_TOP_DARK
+            } else {
+                AURORA_TOP_LIGHT
+            },
         )
     }
 
-    NavDisplay(
-        backStack = backStack,
-        modifier = modifier,
-        onBack = {
-            // 栈深 1 时不该被调用（NavDisplay 自己会禁用回调），这里再兜一层，
-            // 保证「首页返回」永远交回系统去做退出动画，而不是把栈清空
-            if (backStack.size > 1) {
-                backStack.removeAt(backStack.lastIndex)
-            }
-        },
-        transition = transition,
-        effects = effects,
-    ) {
-        entry<Screen>(swipeDismiss = swipeDirection) { screen ->
-            /*
-             * ViewModel 作用域钉回 Activity。
-             *
-             * NavDisplay 默认给每个 entry 一个独立的 ViewModelStore（页面出栈就清掉），
-             * 而 DecodeViewModel / EncodeViewModel 的批处理任务跑在 viewModelScope 上：
-             * 用户从解码页返回首页时，entry 卸载 → 批处理被取消，这是不能接受的行为退化。
-             * 显式 provide Activity 作为 LocalViewModelStoreOwner，屏幕里的 `viewModel()`
-             * 就仍然取到 Activity 作用域的那个实例，与改造前完全一致。
-             *
-             * 取不到 ComponentActivity 时（极端情况）就不 provide，退回到 miuix 的 entry 作用域。
-             */
-            val context = LocalContext.current
-            val activity = context as? ComponentActivity
-            if (activity != null) {
-                CompositionLocalProvider(LocalViewModelStoreOwner provides activity) {
+    Box(modifier = modifier.fillMaxSize()) {
+        if (style == BackAnimationStyle.Flip) {
+            FlipCreeperLayer(probe = flipProbe, dark = dark)
+        }
+        NavDisplay(
+            backStack = backStack,
+            modifier = Modifier.fillMaxSize(),
+            onBack = {
+                // 栈深 1 时不该被调用（NavDisplay 自己会禁用回调），这里再兜一层，
+                // 保证「首页返回」永远交回系统去做退出动画，而不是把栈清空
+                if (backStack.size > 1) {
+                    backStack.removeAt(backStack.lastIndex)
+                }
+            },
+            transition = transition,
+            effects = effects,
+        ) {
+            entry<Screen>(swipeDismiss = swipeDirection) { screen ->
+                /*
+                 * ViewModel 作用域钉回 Activity。
+                 *
+                 * NavDisplay 默认给每个 entry 一个独立的 ViewModelStore（页面出栈就清掉），
+                 * 而 DecodeViewModel / EncodeViewModel 的批处理任务跑在 viewModelScope 上：
+                 * 用户从解码页返回首页时，entry 卸载 → 批处理被取消，这是不能接受的行为退化。
+                 * 显式 provide Activity 作为 LocalViewModelStoreOwner，屏幕里的 `viewModel()`
+                 * 就仍然取到 Activity 作用域的那个实例，与改造前完全一致。
+                 *
+                 * 取不到 ComponentActivity 时（极端情况）就不 provide，退回到 miuix 的 entry 作用域。
+                 */
+                val context = LocalContext.current
+                val activity = context as? ComponentActivity
+                if (activity != null) {
+                    CompositionLocalProvider(LocalViewModelStoreOwner provides activity) {
+                        content(screen)
+                    }
+                } else {
                     content(screen)
                 }
-            } else {
-                content(screen)
             }
         }
     }
@@ -254,8 +276,8 @@ private const val CHATGPT_BRIGHTEN_END: Float = 0.55f
  * 用作 [NavDisplayEffects.backdropColor]：页面缩放时露出的缝隙要和页面同色。改 Glass.kt 的
  * 极光配色时，这两个值必须一起改。
  */
-private val AURORA_TOP_DARK: Color = Color(0xFF070B12)
-private val AURORA_TOP_LIGHT: Color = Color(0xFFEFF3FA)
+internal val AURORA_TOP_DARK: Color = Color(0xFF070B12)
+internal val AURORA_TOP_LIGHT: Color = Color(0xFFEFF3FA)
 
 /**
  * 是否处于「返回方向」。
@@ -268,7 +290,7 @@ private val AURORA_TOP_LIGHT: Color = Color(0xFFEFF3FA)
  * `graphicsLayer` 里求值）：`gesture` 是每个事件新建的实例，组合阶段读会让整个 entry
  * 每帧重组。
  */
-private fun isBackDirection(scope: NavTransitionScope): Boolean =
+internal fun isBackDirection(scope: NavTransitionScope): Boolean =
     scope.gesture != null ||
         scope.change is NavChange.Pop ||
         // 本 app 永远单条出栈，MultiPop 只是兜底：以后改多级 pop 时不会静默走成前进公式
@@ -305,6 +327,7 @@ private fun customBackTransition(
     systemCornerRadius: Dp,
     dark: Boolean,
     flowEnabled: Boolean,
+    probe: FlipBackProbe,
 ): NavTransition {
     val base: NavTransition = NavTransitions.MiuixDefault
     val settleMotion: NavMotion = when (style) {
@@ -333,6 +356,9 @@ private fun customBackTransition(
         }
 
         override fun Modifier.transformEntry(scope: NavTransitionScope): Modifier {
+            // Flip 彩蛋：把每个 entry 的 scope 记下来，背景层在绘制阶段读实时进度
+            // （只存普通列表，不写快照状态，不引起重组）
+            if (style == BackAnimationStyle.Flip) probe.record(scope)
             val geometry: Modifier = graphicsLayer {
                 // 这里已经是绘制阶段：scope 上的每个读取都是 deferred read，不会触发重组
                 val width: Float = scope.layoutSize.width.toFloat()

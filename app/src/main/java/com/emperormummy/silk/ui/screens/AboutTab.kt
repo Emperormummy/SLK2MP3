@@ -58,7 +58,7 @@ private val HeroFadeDistance = 220.dp
  * 图标本身是带圆角底色的整块图（`logo.xml` 就是一整块 512×512 的圆角矩形），
  * 所以**不再套白色圆角容器**——套了只会多出一圈死白。
  *
- * 开源许可页本身是带返回的二级页（内嵌 WebView），这里只放入口。
+ * 第三方许可页本身是带返回的二级页（原生 Compose 列表，仿 miuix 示例），这里只放入口。
  */
 @Composable
 internal fun AboutTab(
@@ -90,10 +90,12 @@ internal fun AboutTab(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // ---------------------------- 头图 ----------------------------
+        // 和 miuix 示例 AboutPage 一样：在基础顶距(40dp)上再多留 52dp，
+        // 图标和名称整体往中间下移，不会贴在状态栏下面。
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 40.dp, bottom = 28.dp)
+                .padding(top = 92.dp, bottom = 28.dp)
                 .graphicsLayer {
                     // 只在绘制阶段读滚动量：滚动时不会触发重组
                     val progress = (scroll.value / fadePx).coerceIn(0f, 1f)
@@ -149,14 +151,14 @@ internal fun AboutTab(
             )
             ArrowPreference(
                 title = "问题反馈",
-                summary = "GitHub Issues / 酷安评论区",
+                summary = "GitHub Issues",
                 endActions = { EndHint("GitHub") },
                 onClick = onOpenIssues,
             )
             ArrowPreference(
                 title = "作者",
-                summary = "酷安主页",
-                endActions = { EndHint("酷安") },
+                summary = "GitHub 主页",
+                endActions = { EndHint("GitHub") },
                 onClick = onOpenAuthor,
             )
         }

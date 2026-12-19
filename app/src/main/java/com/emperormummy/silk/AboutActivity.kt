@@ -8,7 +8,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import com.emperormummy.silk.ui.screens.LicenseScreen
 import com.emperormummy.silk.ui.theme.SilkTheme
 
-/** 开源许可页（Compose 版），内容仍是 asset/about.html。 */
+/** 第三方许可页（原生 Compose 列表，仿 miuix 示例 LicensePage）。 */
 class AboutActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {

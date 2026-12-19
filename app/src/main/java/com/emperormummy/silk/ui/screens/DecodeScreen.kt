@@ -25,9 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +66,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -70,6 +74,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
+import kotlinx.coroutines.launch
 /**
  * Silk 解码页：多选文件 → 排队解码 → 展示结果列表。
  *
@@ -122,6 +127,13 @@ fun DecodeScreen(
     // 顶栏折叠/模糊的驱动：nestedScroll 提供滚动量，overScrollVertical 补上顶部回弹
     val scrollBehavior = MiuixScrollBehavior()
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    // 输入/输出很多把页面撑得很长时，只要向下翻过一屏多点，顶栏就自动出现「回到顶部」
+    // 按钮；用 derivedStateOf 只在跨过阈值时重组一次顶栏，不会每滚一像素重组。
+    val backToTopThresholdPx = with(LocalDensity.current) { 280.dp.toPx() }
+    val showBackToTop by remember(backToTopThresholdPx) {
+        derivedStateOf { scrollState.value > backToTopThresholdPx }
+    }
     // 只在真正越过几像素时翻转，避免每滚一像素重组一次顶栏。
     // 顶部回弹也算"内容压到栏下"（Mishka 的 `isContentScrolled` 同样把 overscroll 计进去）
     val contentScrolled by remember {
@@ -152,6 +164,19 @@ fun DecodeScreen(
                     }
                 },
                 actions = {
+                    if (showBackToTop) {
+                        GlassIconButton(
+                            onClick = { coroutineScope.launch { scrollState.animateScrollTo(0) } },
+                        ) {
+                            Icon(
+                                // 用向下的箭头倒转 180° 当向上箭头（miuix 符号集里只有 ArrowDown）
+                                imageVector = MiuixIcons.Symbol.ArrowDown.toImageVector(),
+                                contentDescription = "回到顶部",
+                                modifier = Modifier.rotate(180f),
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                     GlassIconButton(onClick = { viewModel.refreshOutputs() }) {
                         Icon(
                             imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),

@@ -15,7 +15,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -52,14 +50,15 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close2
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.Share
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -277,47 +276,28 @@ fun FileQueuePanel(
                 modifier = Modifier.weight(1f),
             )
             if (tasks.isNotEmpty()) {
-                // miuix TextButton 默认是「灰色胶囊 + 灰字」，这里改成
-                // 透明底 + 主色蓝字，并把尺寸压小（MinWidth/MinHeight/内边距/字号一起降）
-                val actionColors = ButtonDefaults.textButtonColors(
-                    color = Color.Transparent,
-                    disabledColor = Color.Transparent,
-                    textColor = MiuixTheme.colorScheme.primary,
-                    disabledTextColor = MiuixTheme.colorScheme.primary.copy(alpha = 0.38f),
-                )
-                val actionStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                val actionMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                // 三个操作只留图标（主色蓝），不再带文字：标题行本来就不宽，
+                // 文字按钮会把「输入文件（N）」挤没。图标沿用 Miuix 自带符号：
+                // 文件夹 / 加号 / 垃圾桶（清空）。
                 if (onAddFolder != null) {
-                    TextButton(
-                        text = "文件夹",
-                        onClick = onAddFolder,
+                    QueueActionButton(
+                        symbol = MiuixIcons.Symbol.Folder,
+                        contentDescription = "选择文件夹",
                         enabled = enabled,
-                        colors = actionColors,
-                        minWidth = 0.dp,
-                        minHeight = 28.dp,
-                        insideMargin = actionMargin,
-                        textStyle = actionStyle,
+                        onClick = onAddFolder,
                     )
                 }
-                TextButton(
-                    text = "添加",
+                QueueActionButton(
+                    symbol = MiuixIcons.Symbol.Add,
+                    contentDescription = "添加文件",
+                    enabled = enabled,
                     onClick = onAdd,
-                    enabled = enabled,
-                    colors = actionColors,
-                    minWidth = 0.dp,
-                    minHeight = 28.dp,
-                    insideMargin = actionMargin,
-                    textStyle = actionStyle,
                 )
-                TextButton(
-                    text = "清空",
-                    onClick = onClear,
+                QueueActionButton(
+                    symbol = MiuixIcons.Symbol.Delete,
+                    contentDescription = "清空列表",
                     enabled = enabled,
-                    colors = actionColors,
-                    minWidth = 0.dp,
-                    minHeight = 28.dp,
-                    insideMargin = actionMargin,
-                    textStyle = actionStyle,
+                    onClick = onClear,
                 )
             }
         }
@@ -421,6 +401,39 @@ fun FileQueuePanel(
                 color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.75f),
             )
         }
+    }
+}
+
+/**
+ * 队列标题行的小按钮：只有图标、主色蓝，没有文字。
+ *
+ * 触控尺寸 32dp × 32dp，图标 18dp；禁用时用主色 38% 透明度（和 miuix 禁用文字一致）。
+ * 顺序与其它可点元素一样：先 clip 再 clickable，水波纹才不会溢出成方角。
+ */
+@Composable
+private fun QueueActionButton(
+    symbol: VariableSymbol,
+    contentDescription: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(50))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        MiuixSymbol(
+            symbol = symbol,
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
+            tint = if (enabled) {
+                MiuixTheme.colorScheme.primary
+            } else {
+                MiuixTheme.colorScheme.primary.copy(alpha = 0.38f)
+            },
+        )
     }
 }
 
@@ -697,7 +710,7 @@ private fun QueueRow(
                 contentAlignment = Alignment.Center,
             ) {
                 MiuixSymbol(
-                    symbol = MiuixIcons.Symbol.Close2,
+                    symbol = MiuixIcons.Symbol.Delete,
                     contentDescription = "移除",
                     modifier = Modifier.size(15.dp),
                     tint = MiuixTheme.colorScheme.onBackgroundVariant,
