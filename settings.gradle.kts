@@ -11,8 +11,8 @@ pluginManagement {
     }
     plugins {
         id("com.android.application") version "9.5.3"
-        // Kotlin 2.0+ 的 Compose 编译器插件，版本必须与内置 Kotlin 一致
-        id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"
+        // Kotlin 2.0+ 的 Compose 编译器插件；声明后会通过 KGP BOM 将 AGP 内置 Kotlin 对齐到同一版本
+        id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
     }
 }
 

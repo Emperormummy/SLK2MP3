@@ -7,8 +7,8 @@
 **把微信 / QQ 的 `.slk` 语音还原成能播的音频，也能反过来把本地音频压成 Silk。全程离线。**
 
 ![Android](https://img.shields.io/badge/Android-13%2B%20(API%2033)-3DDC84?logo=android&logoColor=white)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.4-7F52FF?logo=kotlin&logoColor=white)
-![Compose](https://img.shields.io/badge/Jetpack%20Compose-1.13-4285F4?logo=jetpackcompose&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white)
+![Compose](https://img.shields.io/badge/Jetpack%20Compose-1.13.1-4285F4?logo=jetpackcompose&logoColor=white)
 ![Miuix](https://img.shields.io/badge/Miuix-0.9.5--rc06-FF6900)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 ![ABI](https://img.shields.io/badge/ABI-arm64--v8a-informational)
@@ -115,8 +115,8 @@
 
 | 层 | 选型 |
 |---|---|
-| 语言 / 构建 | Kotlin 2.4、AGP 9.5.3、Gradle 9.9.3、Java 21 |
-| UI | Jetpack Compose（BOM 2026.11.01 ≈ Compose 1.13），单 Activity + `NavDisplay` |
+| 语言 / 构建 | Kotlin 2.5.0、AGP 9.5.3、Gradle 9.9.3、Java 21 |
+| UI | Jetpack Compose（BOM 2026.12.00 ≈ Compose 1.13.1），单 Activity + `NavDisplay` |
 | 设计系统 | [Miuix](https://github.com/compose-miuix-ui/miuix) 0.9.5-rc06（`miuix-ui` / `glass` / `blur` / `material` / `nav` / `squircle` / `icons-symbol` / `preference`） |
 | 液态玻璃 | `miuix-blur` 的 `LayerBackdrop` + `drawBackdrop`（AGSL 折射 `Lens`、`vibrancy`、边缘高光） |
 | Silk 编解码 | native `libsilk.so`：Skype SILK SDK + JNI 绑定，CMake 现场编译，仅 arm64-v8a |

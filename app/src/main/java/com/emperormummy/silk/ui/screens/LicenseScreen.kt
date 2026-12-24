@@ -79,13 +79,13 @@ private val LicenseLibraries: List<LicenseLibrary> = listOf(
     ),
     LicenseLibrary(
         name = "AndroidX / Jetpack Compose",
-        version = "BOM 2026.11.01",
+        version = "BOM 2026.12.00",
         license = "Apache-2.0",
         url = "https://developer.android.com/jetpack/compose",
     ),
     LicenseLibrary(
         name = "Kotlin",
-        version = "2.4.21",
+        version = "2.5.0",
         license = "Apache-2.0",
         url = "https://kotlinlang.org",
     ),

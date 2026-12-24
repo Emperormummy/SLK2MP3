@@ -13,14 +13,13 @@ plugins {
 }
 
 // ---------------- 依赖版本（统一在这里改） ----------------
-// Compose BOM 2026.11.01 -> compose ui/foundation/runtime 1.13.0。
-// 必须升到这一档：miuix-nav 0.9.5-rc01 是按 compose 1.13.0-rc01 编译的，
-// 而它传递引入的 androidx.compose.foundation 会被 BOM 钉在旧的 1.12.1，
-// 1.12.1 与 1.13.0 之间 NavController/Navigator 之外的 API（如 graphicsLayer 的
-// 内部实现、Modifier.Node 生命周期）有差异，混用会在运行期才会炸，编译期看不出来。
-val composeBomVersion = "2026.11.01"
-val activityComposeVersion = "1.13.0"
-val lifecycleComposeVersion = "2.11.0"
+// Compose BOM 2026.12.00 -> compose ui/foundation/runtime 1.13.1（1.13.0 的补丁版本）。
+// 必须保持 1.13.x：miuix-nav 0.9.5-rc06 是按 compose 1.13.0-rc01 编译的，
+// 若被 BOM 钉回旧的 1.12.x，NavController/Navigator 之外的 API（如 graphicsLayer 的
+// 内部实现、Modifier.Node 生命周期）存在差异，混用会在运行期才出问题，编译期看不出来。
+val composeBomVersion = "2026.12.00"
+val activityComposeVersion = "1.13.1"
+val lifecycleComposeVersion = "2.11.1"
 // Compose Multiplatform / Miuix 版本
 // rc06 是 0.9.5 系列当前最新（2026-12-10 发布）：仍是 minCompileSdk=37 /
 // minCompileMinorSdk=2，compileSdk 不用动。
