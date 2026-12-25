@@ -22,8 +22,17 @@
             applicationInfo 会被完全忽略。统一只在 <application> 级声明，
             行为与系统默认值一致，也不会被 ROM 的 activity 级解析坑到。
         -->
+        <!--
+            configChanges 是荣耀 MagicOS 预测返回修复的关键一环：
+            冷启动首帧后 recreate() 得到的那扇窗口本身预测返回是好的，但如果横竖屏或
+            日夜模式切换由系统按默认策略销毁重建 Activity，新窗口又会退回「progress 恒 0」。
+            把 orientation / screenSize / uiMode 等交给 Activity 自己处理（不重建窗口），
+            横竖屏布局与深浅色主题交给 Compose 的 LocalConfiguration 重组，窗口全程复用。
+        -->
         <activity android:name="com.emperormummy.silk.MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:theme="@style/AppTheme.Splash"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden|keyboard|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

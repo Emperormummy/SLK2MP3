@@ -33,13 +33,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.emperormummy.silk.R
 import com.emperormummy.silk.ui.components.GlassPanel
+import com.emperormummy.silk.ui.components.SilkArrowPreference
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurDefaults
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 
@@ -144,18 +144,18 @@ internal fun AboutTab(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            ArrowPreference(
+            SilkArrowPreference(
                 title = "更新日志",
                 endActions = { EndHint("GitHub") },
                 onClick = onOpenChangelog,
             )
-            ArrowPreference(
+            SilkArrowPreference(
                 title = "问题反馈",
                 summary = "GitHub Issues",
                 endActions = { EndHint("GitHub") },
                 onClick = onOpenIssues,
             )
-            ArrowPreference(
+            SilkArrowPreference(
                 title = "作者",
                 summary = "GitHub 主页",
                 endActions = { EndHint("GitHub") },
@@ -172,7 +172,7 @@ internal fun AboutTab(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
-            ArrowPreference(
+            SilkArrowPreference(
                 title = "开源许可",
                 endActions = { EndHint("MIT") },
                 onClick = {
@@ -187,7 +187,7 @@ internal fun AboutTab(
                     }
                 },
             )
-            ArrowPreference(
+            SilkArrowPreference(
                 title = "第三方许可",
                 // 示例里这一行没有行尾说明，只有箭头
                 onClick = onOpenLicense,

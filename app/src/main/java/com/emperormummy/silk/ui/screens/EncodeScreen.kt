@@ -29,7 +29,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,6 +44,7 @@ import com.emperormummy.silk.core.EncodeOptions
 import com.emperormummy.silk.core.OutputFormat
 import com.emperormummy.silk.core.OutputItem
 import com.emperormummy.silk.core.SilkStorage
+import com.emperormummy.silk.ui.components.MiuixHollowUpArrow
 import com.emperormummy.silk.ui.components.MiuixSymbol
 import com.emperormummy.silk.ui.components.FileQueuePanel
 import com.emperormummy.silk.ui.components.FlowLightButton
@@ -59,7 +59,6 @@ import com.emperormummy.silk.ui.components.StatusBanner
 import com.emperormummy.silk.ui.components.overScrollVertical
 import com.emperormummy.silk.ui.vm.EncodeViewModel
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Switch
@@ -74,7 +73,6 @@ import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -157,8 +155,8 @@ fun EncodeScreen(
                 expandable = false,
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                        MiuixSymbol(
+                            symbol = MiuixIcons.Symbol.Back,
                             contentDescription = "返回",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
@@ -168,19 +166,18 @@ fun EncodeScreen(
                     if (showBackToTop) {
                         GlassIconButton(
                             onClick = { coroutineScope.launch { scrollState.animateScrollTo(0) } },
+                            // actions 容器是零间距 Row，给右侧留 8dp 间距，让按钮整体左移、不贴合刷新按钮
+                            modifier = Modifier.padding(end = 8.dp),
                         ) {
-                            Icon(
-                                // 用向下的箭头倒转 180° 当向上箭头（miuix 符号集里只有 ArrowDown）
-                                imageVector = MiuixIcons.Symbol.ArrowDown.toImageVector(),
+                            MiuixHollowUpArrow(
                                 contentDescription = "回到顶部",
-                                modifier = Modifier.rotate(180f),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
                     }
                     GlassIconButton(onClick = { viewModel.refreshOutputs() }) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Refresh.toImageVector(),
+                        MiuixSymbol(
+                            symbol = MiuixIcons.Symbol.Refresh,
                             contentDescription = "刷新",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )

@@ -1,6 +1,7 @@
 package com.emperormummy.silk
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -16,6 +17,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -24,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -42,9 +45,10 @@ import com.emperormummy.silk.ui.screens.MainTab
 import com.emperormummy.silk.ui.screens.PermissionGate
 import com.emperormummy.silk.ui.theme.SilkTheme
 import com.emperormummy.silk.ui.vm.SettingsViewModel
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 应用入口：只负责「冷启动窗口重建 + 权限守门 + 挂载页面栈」，不承载任何业务逻辑。
+ * 应用入口：权限守门 + 挂载页面栈。
  *
  * 页面转场与预测性返回全部交给 miuix 的 `NavDisplay`（见 [AppNavHost]），
  * 这里只持有页面栈本身。
@@ -53,54 +57,75 @@ import com.emperormummy.silk.ui.vm.SettingsViewModel
  */
 class MainActivity : ComponentActivity() {
 
+    /** 真实内容是否已经组合完成：为 false 时 SplashScreen 一直盖在窗口上（与 Komi Store 相同）。 */
+    private val contentPainted = AtomicBoolean(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        // installSplashScreen + enableEdgeToEdge 放在 super.onCreate 之前，
+        // installSplashScreen 会把主题切到 postSplashScreenTheme（AppTheme）
+        val splashScreen = installSplashScreen()
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        SilkStorage.ensureDirs()
+
         /*
-         * 荣耀 MagicOS 的「首窗口无进度」缺陷：清单里的
-         * `android:enableOnBackInvokedCallback="true"` 是生效的（framework 也认），
-         * 但进程内**第一个窗口**只派发 started/invoked、progress 恒 0/1；
-         * 窗口 attach 并画过一帧之后重建，同一份代码立刻正常。
+         * 荣耀 MagicOS 预测性返回「progress 恒 0」缺陷（真机已验证的结论）：
+         * - 首窗口、以及系统因横竖屏 / 日夜切换而 relaunch 出来的窗口，平台只派发
+         *   started/completed，progress 恒为 0；**延后到 STARTED 之后再注册回调也无效**（实测过）。
+         * - 唯一确定有效的是：第一扇窗口 attach 并画完第一帧后，主动调用一次 [recreate()]。
+         * - 而旋转 / 日夜切换之所以再次失效，是因为它们会销毁这扇已经修好的窗口、新建一扇坏窗口。
          *
-         * androidx 的 `OnBackInvokedInput` 只在「有启用的返回处理器」时向平台注册一次
-         * `OnBackAnimationCallback`，而且**不检查注册结果**，被拒之后不会重试，
-         * 所以只能让窗口重来一次。`relaunchRequested` + `savedInstanceState` 双重兜底，
-         * 一个进程最多重建一次；其它厂商的设备完全不受影响。
-         *
-         * 读取 prefs 是同步的（见 [SettingsViewModel.isForcePredictiveBackEnabled]），
-         * 这里不能换成 DataStore / Flow。
+         * 因此双管齐下：
+         * 1. 这里只在「冷启动首窗口」保留一次已验证的 recreate()；
+         * 2. Manifest 为 MainActivity 声明 configChanges（orientation/screenSize/uiMode 等），
+         *    让旋转和日夜切换**不再销毁这扇已修好的窗口**，由 Compose 原地重组布局与主题。
          */
         val needsRelaunch = SettingsViewModel.isForcePredictiveBackEnabled(this) &&
             savedInstanceState == null &&
             !relaunchRequested &&
             isKnownBrokenRom()
 
-        enableEdgeToEdge()
-        SilkStorage.ensureDirs()
-
         if (needsRelaunch) {
             relaunchRequested = true
-            // 关键：**不能在这里直接 recreate()**。此时还没 setContent，第一个窗口的
-            // ViewRootImpl 根本没创建，ROM 眼里的「第一个窗口」仍然是重建后的这一个，
-            // 于是重建等于白做。必须先让窗口真正 attach（addView）并画出一帧，
-            // 重建出来的窗口才算「第二个窗口」。
-            // 这里只挂一个空 ComposeView，用户只会看到一帧 windowBackground。
             setContent { }
             relaunchAfterFirstFrame()
             return
         }
 
+        // 正常路径（含 recreate 后的第二扇窗口）：启动屏盖到真实内容组合完成，随后立即挂载页面栈
+        splashScreen.setKeepOnScreenCondition { !contentPainted.get() }
+
         setContent {
             val dark = isSystemInDarkTheme()
             SilkTheme(darkTheme = dark) {
-                RootContent(dark = dark)
+                RootContent(
+                    dark = dark,
+                    onContentPainted = { contentPainted.set(true) },
+                )
             }
         }
     }
 
+    /**
+     * Manifest 已通过 `configChanges` 接管横竖屏与日夜切换，Activity 不会重建。
+     * 在这里补调一次 [enableEdgeToEdge] 刷新状态栏/导航栏图标的深浅色对比度
+     * （Compose 的 `isSystemInDarkTheme` 会随 `LocalConfiguration` 自动更新主题）。
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
+    }
+
     @Composable
-    private fun RootContent(dark: Boolean) {
+    private fun RootContent(
+        dark: Boolean,
+        onContentPainted: () -> Unit,
+    ) {
         var granted by remember { mutableStateOf(hasStoragePermission()) }
+
+        // 首次真实内容组合完成后撤掉 SplashScreen（无延迟挂载 NavDisplay）
+        SideEffect { onContentPainted() }
 
         val permissionLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.StartActivityForResult(),
@@ -249,11 +274,9 @@ class MainActivity : ComponentActivity() {
     /**
      * 等第一个窗口真正 attach 并画出第一帧之后再重建一次。
      *
-     * 两件事必须在这个窗口里发生过，重建才等价于「设置里手动开关一次」那条已知有效路径：
-     * 1. 窗口 attach（`addView` → `ViewRootImpl`），否则重建出来的仍是 ROM 眼里的第一个窗口；
-     * 2. 平台回调真的注册过一次（[warmup]），ROM 见过注册之后才会开始派发进度。
-     *
-     * `doOnPreDraw` + `post` 保证在首帧画完之后的下一个消息循环里执行。
+     * 两件必须在这个窗口里发生过的事：1. 窗口 attach（`addView` → `ViewRootImpl`）；
+     * 2. 平台回调真的注册过一次（`warmup`）。`doOnPreDraw` + `post` 保证在首帧画完后的
+     * 下一个消息循环里执行（与旧版实测冷启动必生效的流程完全一致）。
      */
     private fun relaunchAfterFirstFrame() {
         val warmup = object : OnBackPressedCallback(true) {
@@ -271,20 +294,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 重建界面以让窗口按新的「预测性返回」状态重新初始化，并去掉多余的系统转场。 */
+    /** 用户在设置页手动切换「预测性返回」兼容开关时重建一次界面以应用开关。 */
     private fun recreateToApplyBackFlag() {
         recreate()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
 
-    /**
-     * 已知「进程内**第一个窗口**拿不到手势进度、必须重建一次窗口才正常」的 ROM。
-     *
-     * 实测这类 ROM 上清单标志完全正确（framework 的 `isOnBackInvokedCallbackEnabled`
-     * 也返回 true），但第一个窗口依然只派发 started/invoked、progress 恒 0/1。
-     * 问题在 ROM 的窗口初始化路径，与标志无关，只能让窗口重来一次。
-     */
+    /** 已知存在「窗口不派发预测返回进度、需冷启动首帧后 recreate 一次」缺陷的 ROM（荣耀 / 华为）。 */
     private fun isKnownBrokenRom(): Boolean {
         val candidates = listOf(Build.MANUFACTURER.orEmpty(), Build.BRAND.orEmpty())
         return candidates.any { value ->
@@ -306,7 +323,7 @@ class MainActivity : ComponentActivity() {
     }.isSuccess
 
     private companion object {
-        /** 一个进程里最多自动重建一次，防止 ROM 始终报 legacy 时无限循环。 */
+        /** 一个进程里最多自动重建一次，防止 ROM 始终报异常时无限循环。 */
         var relaunchRequested: Boolean = false
     }
 }

@@ -5,4 +5,6 @@
     <color name="colorAccent">#3482FF</color>
     <!-- 冷启动时的窗口底色，与 Compose 极光背景顶部色一致，避免白闪 -->
     <color name="windowBackground">#070B12</color>
+    <!-- 启动屏底色：浅色模式用极光顶部浅底色，深色在 values-night 里覆盖为 #070B12 -->
+    <color name="splash_background">#EFF3FA</color>
 </resources>

@@ -145,6 +145,8 @@ dependencies {
     // AGP 9 的内置 Kotlin 会自动带上 kotlin-stdlib，不再需要显式声明
 
     implementation("androidx.core:core-ktx:1.19.1")
+    // 参考 Komi Store：用官方 SplashScreen 遮住「首帧空壳、导航延后挂载」的一瞬，避免窗口闪烁或重建
+    implementation("androidx.core:core-splashscreen:1.2.0")
     implementation("androidx.documentfile:documentfile:1.1.0")
 
     // ---------------- Jetpack Compose 基础环境 ----------------

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * 3)「动态流光背景」（Miuix 官方示例的 HyperOS 3 流光着色器 / 旧版极光渐变）。
  *
  * 真实存储是 SharedPreferences，**同步**读写——「预测性返回」那个值必须在
- * `MainActivity.onCreate()` 里就能同步拿到（决定冷启动要不要重建窗口），
+ * `MainActivity.onCreate()` 里同步拿到（决定冷启动要不要重建窗口），
  * 所以不能换成 DataStore / Flow 这类异步通道；其余两项也共用同一个 prefs 文件。
  *
  * ViewModel 挂在 Activity 上（Compose 里 `viewModel()` 默认取 Activity 的 ViewModelStore），
@@ -87,7 +87,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val PREFS_NAME: String = "silk_settings"
 
         /**
-         * 「预测性返回」开关：冷启动时要不要在有缺陷的 ROM 上自动重建一次窗口。
+         * 「预测性返回」开关：是否在荣耀/华为 ROM 上启用「冷启动首帧后 recreate + configChanges 保窗口」兼容模式。
          * 旧的 `predictive_back_follow_v2` 已废弃。
          */
         const val KEY_FORCE_PREDICTIVE_BACK: String = "force_predictive_back"

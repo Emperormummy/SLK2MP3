@@ -3,6 +3,7 @@ package com.emperormummy.silk.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,14 +12,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.Next
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -100,5 +106,56 @@ fun RowDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 52.dp),
         color = MiuixTheme.colorScheme.dividerLine,
+    )
+}
+
+/**
+ * `ArrowPreference` 的等效替代：布局与参数与 Miuix `ArrowPreference` 一致（内部同为 `BasicComponent`），
+ * 但把行尾内置的 `Next` 细箭头（原生固定 `SymbolWeights.Light` 250 字重、看不清）换成
+ * 统一的加粗发光 [MiuixSymbol] 版本。
+ */
+@Composable
+fun SilkArrowPreference(
+    title: String,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    endActions: (@Composable RowScope.() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    val arrowColor = if (enabled) {
+        MiuixTheme.colorScheme.onSurfaceVariantActions
+    } else {
+        MiuixTheme.colorScheme.disabledOnSecondaryVariant
+    }
+    val layoutDirection = LocalLayoutDirection.current
+
+    BasicComponent(
+        modifier = modifier,
+        title = title,
+        summary = summary,
+        endActions = {
+            if (endActions != null) {
+                Row(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .align(Alignment.CenterVertically)
+                        .weight(1f, fill = false),
+                ) {
+                    endActions()
+                }
+            }
+            MiuixSymbol(
+                symbol = MiuixIcons.Symbol.Next,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(16.dp)
+                    .align(Alignment.CenterVertically)
+                    .graphicsLayer { if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f },
+                tint = arrowColor,
+            )
+        },
+        onClick = onClick,
+        enabled = enabled,
     )
 }

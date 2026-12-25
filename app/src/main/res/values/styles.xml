@@ -15,4 +15,16 @@
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
 
+    <!--
+        MainActivity 专用启动主题：参照 Komi Store（Theme.SplashScreen + postSplashScreenTheme）。
+        installSplashScreen() 会在 super.onCreate 前把主题切回 postSplashScreenTheme（AppTheme），
+        窗口全程保持同一扇窗、同一份回调注册环境，不做 recreate。
+    -->
+    <style name="AppTheme.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimationDuration">200</item>
+        <item name="postSplashScreenTheme">@style/AppTheme</item>
+    </style>
+
 </resources>

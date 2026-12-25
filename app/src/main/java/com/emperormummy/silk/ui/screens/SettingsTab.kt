@@ -161,9 +161,9 @@ internal fun SettingsTab(
             SwitchRow(
                 icon = { MiuixSymbol(MiuixIcons.Symbol.Back, null, Modifier.size(20.dp), tint = MiuixTheme.colorScheme.primary) },
                 title = "预测性返回",
-                subtitle = "部分系统（如 MagicOS）进程内的第一个窗口不派发手势进度，导致返回动画不跟手。" +
-                    "开启后会在启动时自动重建一次窗口来修复；关闭后不再重建，" +
-                    "应用内横滑与返回键仍可用。切换会重建界面。",
+                subtitle = "兼容部分系统（如 MagicOS）的手势进度派发缺陷：冷启动首帧后自动重建一次窗口，" +
+                    "并接管横竖屏与日夜切换（原地换肤换布局、不重建窗口）以保持手势跟手。" +
+                    "关闭则停用兼容处理。应用内横滑与返回键始终可用。",
                 checked = forcePredictiveBackEnabled,
                 // 由 MainActivity 传入：落盘 → 重建界面的顺序在那边统一处理
                 onCheckedChange = onForcePredictiveBackChange,

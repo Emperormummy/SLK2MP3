@@ -20,15 +20,14 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.emperormummy.silk.ui.components.GlassPanel
 import com.emperormummy.silk.ui.components.GlassScaffold
+import com.emperormummy.silk.ui.components.MiuixSymbol
+import com.emperormummy.silk.ui.components.SilkArrowPreference
 import com.emperormummy.silk.ui.components.overScrollVertical
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Back
-import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -146,8 +145,8 @@ fun LicenseScreen(
                 expandable = false,
                 navigationIcon = {
                     GlassIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MiuixIcons.Symbol.Back.toImageVector(),
+                        MiuixSymbol(
+                            symbol = MiuixIcons.Symbol.Back,
                             contentDescription = "返回",
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
@@ -181,7 +180,7 @@ fun LicenseScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
-                    ArrowPreference(
+                    SilkArrowPreference(
                         title = library.name,
                         summary = "${library.version}, ${library.license}",
                         onClick = {
