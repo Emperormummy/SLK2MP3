@@ -262,12 +262,16 @@ fun GlassIconTile(
     }
 }
 
-/** 玻璃模糊强度的统一取值（dp），避免不同设备上模糊过重或过轻。 */
+/**
+ * 玻璃模糊强度的统一取值（dp），避免不同设备上模糊过重或过轻。
+ * 模糊半径与 GPU 离屏采样成本直接相关：22dp/14dp 在动态背景上叠加多卡片时会让中端 GPU 掉帧，
+ * 收敛到 16dp/10dp 保持磨砂质感的同时显著降低模糊着色开销。
+ */
 object GlassDefaults {
     val PanelRadius: Dp = 26.dp
     val RowRadius: Dp = 18.dp
-    val PanelBlur: Dp = 22.dp
-    val RowBlur: Dp = 14.dp
+    val PanelBlur: Dp = 16.dp
+    val RowBlur: Dp = 10.dp
 }
 
 /**

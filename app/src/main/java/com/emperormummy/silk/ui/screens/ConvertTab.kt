@@ -43,6 +43,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
 import top.yukonga.miuix.kmp.icon.symbol.ConvertFile
 import top.yukonga.miuix.kmp.icon.symbol.Mic
+import top.yukonga.miuix.kmp.icon.symbol.SoundWave
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.ScrollState
 
@@ -60,6 +61,7 @@ internal fun ConvertTab(
     scroll: ScrollState,
     outputRoot: String,
     onOpenDecoder: () -> Unit,
+    onOpenPreview: () -> Unit,
     onOpenEncoder: () -> Unit,
     viewModel: HomeViewModel = viewModel(),
 ) {
@@ -100,6 +102,22 @@ internal fun ConvertTab(
             title = "Silk解码",
             subtitle = "把.slk或.amr语音还原成可播放音频",
             onClick = onOpenDecoder,
+        )
+        Spacer(Modifier.height(12.dp))
+        FeatureTile(
+            backdrop = backdrop,
+            dark = dark,
+            icon = { tint ->
+                MiuixSymbol(
+                    symbol = MiuixIcons.Symbol.SoundWave,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+            title = "Silk预览",
+            subtitle = "查看波形与文件详情、试听PCM确认后再发送到转码",
+            onClick = onOpenPreview,
         )
         Spacer(Modifier.height(12.dp))
         FeatureTile(

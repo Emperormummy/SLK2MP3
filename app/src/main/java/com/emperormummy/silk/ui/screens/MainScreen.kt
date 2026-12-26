@@ -96,6 +96,7 @@ fun MainScreen(
     tab: MainTab,
     onTabChange: (MainTab) -> Unit,
     onOpenDecoder: () -> Unit,
+    onOpenPreview: () -> Unit,
     onOpenEncoder: () -> Unit,
     onOpenLicense: () -> Unit,
     onOpenChangelog: () -> Unit,
@@ -176,6 +177,7 @@ fun MainScreen(
                     scroll = convertScroll,
                     outputRoot = outputRoot.absolutePath,
                     onOpenDecoder = onOpenDecoder,
+                    onOpenPreview = onOpenPreview,
                     onOpenEncoder = onOpenEncoder,
                 )
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -41,7 +42,6 @@ import com.emperormummy.silk.core.AudioOutputFormat
 import com.emperormummy.silk.core.BatchStatus
 import com.emperormummy.silk.core.OutputItem
 import com.emperormummy.silk.core.SilkStorage
-import com.emperormummy.silk.ui.components.MiuixHollowUpArrow
 import com.emperormummy.silk.ui.components.MiuixSymbol
 import com.emperormummy.silk.ui.components.FileQueuePanel
 import com.emperormummy.silk.ui.components.FlowLightButton
@@ -65,7 +65,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -82,6 +81,8 @@ import kotlinx.coroutines.launch
 fun DecodeScreen(
     dark: Boolean,
     onBack: () -> Unit,
+    /** 「跳回预览」入口：携带点击项的 URI 字符串跳回 Silk预览 并定位 */
+    onOpenPreview: (String) -> Unit = {},
     viewModel: DecodeViewModel = viewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -168,8 +169,11 @@ fun DecodeScreen(
                             // actions 容器是零间距 Row，给右侧留 8dp 间距，让按钮整体左移、不贴合刷新按钮
                             modifier = Modifier.padding(end = 8.dp),
                         ) {
-                            MiuixHollowUpArrow(
+                            // 普通线性箭头：Back（左向线箭头）顺时针转 90° 变向上，默认 Demibold 字重与其他图标一致
+                            MiuixSymbol(
+                                symbol = MiuixIcons.Symbol.Back,
                                 contentDescription = "回到顶部",
+                                modifier = Modifier.size(24.dp).rotate(90f),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
@@ -204,18 +208,29 @@ fun DecodeScreen(
             Spacer(Modifier.height(inner.calculateTopPadding()))
             Spacer(Modifier.height(8.dp))
 
+            state.handoffNotice?.let { notice ->
+                StatusBanner(
+                    message = notice,
+                    isError = false,
+                    dark = dark,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+            }
+
             FileQueuePanel(
                 backdrop = backdrop,
                 dark = dark,
                 tasks = state.tasks,
                 placeholder = "点击选择 .slk / .silk / .amr 文件",
-                hint = "AMR 与 Silk 内容相同，只是扩展名不同，都可直接解码",
+                hint = "AMR 与 Silk 内容相同，只是扩展名不同，都可直接解码；未转码项可点「预览」跳回语音预览",
                 onAdd = { picker.launch(arrayOf("*/*")) },
                 onAddFolder = { folderPicker.launch(null) },
                 onRemove = viewModel::removeTask,
                 onClear = viewModel::clearTasks,
                 enabled = state.canEditQueue && !state.scanning,
                 scanning = state.scanning,
+                onPreviewTask = { task -> onOpenPreview(task.file.uri.toString()) },
             )
 
             Spacer(Modifier.height(14.dp))

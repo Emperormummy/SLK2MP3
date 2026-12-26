@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    开屏专用图标：把完整圆角方标（含上下 SLK / MP3 字样）内缩 16%（内容约占 68%）。
+    系统 SplashScreen 对非 adaptive 图标按圆形蒙版裁切，直接放原方图会切掉上下文字与四角；
+    内缩后整个方标都落在蒙版圆的安全区内，完整显示不被裁切。
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/logo"
+    android:inset="16%" />

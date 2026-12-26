@@ -4,24 +4,35 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.emperormummy.silk.MxApplication
 import com.emperormummy.silk.core.AudioOutputFormat
 import com.emperormummy.silk.core.BatchStatus
 import com.emperormummy.silk.core.BatchTask
 import com.emperormummy.silk.core.CodecResult
 import com.emperormummy.silk.core.DecodeStage
 import com.emperormummy.silk.core.OutputItem
+import com.emperormummy.silk.core.PickedFile
 import com.emperormummy.silk.core.SilkCodec
+import com.emperormummy.silk.preview.QueueEntryState
+import com.emperormummy.silk.preview.VoiceFileItem
+import com.emperormummy.silk.preview.VoiceQueueEntry
+import com.emperormummy.silk.preview.VoiceWorkspace
+import com.emperormummy.silk.preview.WorkspaceState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** 解码页面对 UI 暴露的全部状态。UI 只读它，不再持有任何耗时逻辑。 */
 data class DecodeUiState(
-    /** 待转换队列（支持多选，顺序处理） */
+    /** 待转换队列：从共享 [VoiceWorkspace.transcodeQueue] 投影得到，不在本 ViewModel 另存一份 */
     val tasks: List<BatchTask> = emptyList(),
     val running: Boolean = false,
     val stage: DecodeStage? = null,
@@ -41,6 +52,8 @@ data class DecodeUiState(
     val scanning: Boolean = false,
     /** 解码产物格式：WAV（无损）或 MP3（LAME 最高码率） */
     val format: AudioOutputFormat = AudioOutputFormat.WAV,
+    /** 从预览页「发送到转码」跳转过来时的顶部提示 */
+    val handoffNotice: String? = null,
 ) {
     val pendingCount: Int get() = tasks.count { it.status != BatchStatus.Success }
 
@@ -49,62 +62,98 @@ data class DecodeUiState(
     val canEditQueue: Boolean get() = !running
 }
 
+/**
+ * Silk 解码（转码）页 ViewModel。
+ *
+ * 架构调整（不改变任何转换流程、公开方法与输出格式）：
+ * - 文件队列的**唯一数据源**是挂在 Application 上的 [VoiceWorkspace]（与「Silk预览」页共享）；
+ *   [DecodeUiState.tasks] 通过 `combine` 从 `transcodeQueue` 实时投影得到，本类不再维护第二份任务列表。
+ * - 批量执行仍然逐条调用原有 `codec.decodeToAudio(task.file, format, reserved)`（WAV/MP3 封装、
+ *   输出目录、同名避让、原子落盘逻辑一字未改），只是把每条任务的状态/进度写回 Workspace，
+ *   因此预览页上的徽标（已发送 → 转码中 → 完成/失败）与这里天然同步。
+ */
 class DecodeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val codec = SilkCodec(application.applicationContext)
+    private val workspace: VoiceWorkspace =
+        (application as? MxApplication)?.voiceWorkspace ?: VoiceWorkspace()
 
-    private val _state = MutableStateFlow(DecodeUiState())
-    val state: StateFlow<DecodeUiState> = _state.asStateFlow()
+    /** 非队列类状态（运行标志/总体进度/产物列表/格式）；队列本身只存在 Workspace 里。 */
+    private val _local = MutableStateFlow(DecodeUiState())
+
+    // 队列投影只在「队列本身或 items」变化时重算；纯进度/局部状态更新只做轻量 copy，
+    // 绝不每次 progress 都重新 Uri.parse 和 new 一堆 BatchTask/OutputItem。
+    private val projectedTasks = workspace.state
+        .map { projectQueueTasks(it) }
+        .distinctUntilChanged()
+
+    private val handoffNoticeFlow = workspace.state
+        .map { it.handoffNotice }
+        .distinctUntilChanged()
+
+    val state: StateFlow<DecodeUiState> = combine(projectedTasks, handoffNoticeFlow, _local) { tasks, notice, local ->
+        local.copy(tasks = tasks, handoffNotice = notice)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, DecodeUiState())
 
     private var workJob: Job? = null
-    private var idSeed = 0L
 
     init {
         refreshOutputs()
     }
 
-    // ---------------------------------------------------------------- 队列编辑
+    // ---------------------------------------------------------------- 队列编辑（全部委托 Workspace）
 
     /** 系统文件选择器（OpenMultipleDocuments）回调后，把选中的文件批量入队。 */
     fun addFiles(uris: List<Uri>) {
-        if (uris.isEmpty() || _state.value.running) return
+        if (uris.isEmpty() || state.value.running) return
         viewModelScope.launch {
-            val existing = _state.value.tasks.map { it.file.uri.toString() }.toMutableSet()
-            val fresh = uris.distinctBy { it.toString() }.filter { existing.add(it.toString()) }
-            if (fresh.isEmpty()) return@launch
+            val existingQueue = workspace.snapshot().transcodeQueue.map { it.uriString }.toSet()
+            val fresh = uris.distinctBy { it.toString() }.filter { it.toString() !in existingQueue }
             val infos = codec.describeAll(fresh)
-            val added = infos.map { BatchTask(id = idSeed++, file = it) }
-            _state.update {
-                it.copy(
-                    tasks = it.tasks + added,
-                    message = null,
-                    isError = false,
+            val incoming = infos.map { picked ->
+                VoiceFileItem(
+                    uriString = picked.uri.toString(),
+                    name = picked.name,
+                    sizeBytes = picked.sizeBytes,
+                    lastModified = 0L,
                 )
+            }
+            workspace.enqueueDirectlyFromPicker(incoming)
+            if (incoming.isNotEmpty()) {
+                _local.update { it.copy(message = null, isError = false) }
             }
         }
     }
 
     /**
      * 用户选择了一个**文件夹**：递归取出里面所有 .slk / .silk / .amr 入队。
-     * 目录通常很大，所以先置 scanning 让界面显示"正在扫描"，扫描完再放开。
      */
     fun addTree(treeUri: Uri) {
-        if (_state.value.running || _state.value.scanning) return
+        if (state.value.running || state.value.scanning) return
         viewModelScope.launch {
-            _state.update { it.copy(scanning = true, message = null, isError = false) }
+            _local.update { it.copy(scanning = true, message = null, isError = false) }
             val files = codec.listTreeFiles(treeUri, SILK_EXTENSIONS)
-            val existing = _state.value.tasks.map { it.file.uri.toString() }.toMutableSet()
-            val added = files.filter { existing.add(it.uri.toString()) }
-                .map { BatchTask(id = idSeed++, file = it) }
-            _state.update {
+            val ws = workspace.snapshot()
+            val queueUris = ws.transcodeQueue.map { it.uriString }.toSet()
+            val itemUris = ws.items.map { it.uriString }.toSet()
+            val addedCount = files.count { it.uri.toString() !in queueUris && it.uri.toString() !in itemUris }
+            val incoming = files.map {
+                VoiceFileItem(
+                    uriString = it.uri.toString(),
+                    name = it.name,
+                    sizeBytes = it.sizeBytes,
+                    lastModified = 0L,
+                )
+            }
+            workspace.enqueueDirectlyFromPicker(incoming)
+            _local.update {
                 it.copy(
-                    tasks = it.tasks + added,
                     scanning = false,
-                    isError = added.isEmpty(),
+                    isError = files.isEmpty() || addedCount == 0,
                     message = when {
                         files.isEmpty() -> "这个文件夹里没有找到 .slk / .silk / .amr 文件"
-                        added.isEmpty() -> "文件夹里的 ${files.size} 个文件都已经在队列里了"
-                        else -> "已从文件夹加入 ${added.size} 个文件"
+                        addedCount == 0 -> "文件夹里的 ${files.size} 个文件都已经在队列里了"
+                        else -> "已从文件夹加入 $addedCount 个文件"
                     },
                 )
             }
@@ -112,30 +161,46 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setFormat(format: AudioOutputFormat) {
-        if (_state.value.running) return
-        _state.update { it.copy(format = format) }
+        if (state.value.running) return
+        _local.update { it.copy(format = format) }
     }
 
     fun removeTask(id: Long) {
-        if (_state.value.running) return
-        _state.update { it.copy(tasks = it.tasks.filterNot { task -> task.id == id }) }
+        if (state.value.running) return
+        workspace.removeQueueEntry(id)
     }
 
     fun clearTasks() {
-        if (_state.value.running) return
-        _state.update { it.copy(tasks = emptyList(), progress = null, overall = null, currentIndex = 0) }
+        if (state.value.running) return
+        workspace.clearTranscodeQueue()
+        _local.update { it.copy(progress = null, overall = null, currentIndex = 0) }
     }
 
-    // ---------------------------------------------------------------- 批量转换
+    fun dismissHandoffNotice() {
+        workspace.clearHandoffNotice()
+    }
+
+    // ---------------------------------------------------------------- 批量转换（管线不变）
 
     fun startDecode() {
-        val snapshot = _state.value
+        val snapshot = state.value
         if (snapshot.running) return
-        val queue = snapshot.tasks.filter { it.status != BatchStatus.Success }
-        if (queue.isEmpty()) return
+        val wsQueue = workspace.snapshot().transcodeQueue.filter { it.state != QueueEntryState.Success }
+        if (wsQueue.isEmpty()) return
+
+        val workItems: List<Pair<VoiceQueueEntry, PickedFile>> = wsQueue.map { entry ->
+            val item = workspace.snapshot().items.firstOrNull { it.uriString == entry.uriString }
+            val picked = PickedFile(
+                uri = Uri.parse(entry.uriString),
+                name = item?.name ?: entry.uriString.substringAfterLast('/'),
+                sizeBytes = item?.sizeBytes ?: 0L,
+            )
+            entry to picked
+        }
 
         workJob = viewModelScope.launch {
-            _state.update {
+            workspace.clearHandoffNotice()
+            _local.update {
                 it.copy(
                     running = true,
                     message = null,
@@ -144,54 +209,61 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
                     progress = null,
                     overall = 0f,
                     currentIndex = 0,
-                    batchTotal = queue.size,
+                    batchTotal = workItems.size,
                 )
             }
 
-            val total = queue.size
+            val total = workItems.size
             val reserved = HashSet<String>()
             // 开始后即固定格式，避免中途换格式导致同一批产物混有两种封装
             val format = snapshot.format
             var success = 0
             var failed = 0
-            var currentId: Long? = null
+            var currentTaskId: Long? = null
+            // 进度节流：MP3 编码每几 KB 回调一次，若不节流每秒数百次 StateFlow 更新会在主线程刷爆重组
+            var lastProgressEmitMs = 0L
+            var lastEmittedStage: DecodeStage? = null
 
             try {
-                queue.forEachIndexed { index, task ->
-                    currentId = task.id
-                    _state.update { st ->
-                        st.copy(
+                workItems.forEachIndexed { index, (entry, picked) ->
+                    currentTaskId = entry.id
+                    _local.update {
+                        it.copy(
                             currentIndex = index + 1,
                             stage = DecodeStage.Preparing,
                             progress = 0f,
                             overall = index.toFloat() / total,
-                            tasks = st.tasks.map {
-                                if (it.id == task.id) {
-                                    it.copy(status = BatchStatus.Running, progress = 0f, stage = null, message = null)
-                                } else {
-                                    it
-                                }
-                            },
                         )
                     }
+                    workspace.updateQueueEntry(
+                        taskId = entry.id,
+                        state = QueueEntryState.Running,
+                        progress = 0f,
+                        stageLabel = null,
+                        message = null,
+                    )
 
-                    val result = codec.decodeToAudio(task.file, format, reserved) { stage, fraction ->
-                        _state.update { st ->
-                            st.copy(
-                                stage = stage,
+                    val result = codec.decodeToAudio(picked, format, reserved) { stage, fraction ->
+                        val now = System.currentTimeMillis()
+                        val shouldEmit = stage != lastEmittedStage ||
+                            fraction == null || fraction >= 1f ||
+                            now - lastProgressEmitMs >= PROGRESS_EMIT_INTERVAL_MS
+                        if (shouldEmit) {
+                            lastProgressEmitMs = now
+                            lastEmittedStage = stage
+                            _local.update {
+                                it.copy(
+                                    stage = stage,
+                                    progress = fraction,
+                                    overall = ((index + (fraction ?: 0f)) / total).coerceIn(0f, 1f),
+                                )
+                            }
+                            workspace.updateQueueEntry(
+                                taskId = entry.id,
+                                state = QueueEntryState.Running,
                                 progress = fraction,
-                                overall = ((index + (fraction ?: 0f)) / total).coerceIn(0f, 1f),
-                                tasks = st.tasks.map {
-                                    if (it.id == task.id) {
-                                        it.copy(
-                                            status = BatchStatus.Running,
-                                            progress = fraction,
-                                            stage = stage.label,
-                                        )
-                                    } else {
-                                        it
-                                    }
-                                },
+                                stageLabel = stage.label,
+                                message = null,
                             )
                         }
                     }
@@ -200,52 +272,38 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
                         is CodecResult.Success -> {
                             success++
                             reserved += result.output.name
-                            _state.update { st ->
-                                st.copy(
-                                    overall = (index + 1f) / total,
-                                    progress = null,
-                                    tasks = st.tasks.map {
-                                        if (it.id == task.id) {
-                                            it.copy(
-                                                status = BatchStatus.Success,
-                                                progress = 1f,
-                                                stage = null,
-                                                message = result.output.name,
-                                                output = result.output,
-                                            )
-                                        } else {
-                                            it
-                                        }
-                                    },
-                                )
+                            _local.update {
+                                it.copy(overall = (index + 1f) / total, progress = null)
                             }
+                            workspace.updateQueueEntry(
+                                taskId = entry.id,
+                                state = QueueEntryState.Success,
+                                progress = 1f,
+                                stageLabel = null,
+                                message = result.output.name,
+                                outputPath = result.output.path,
+                                outputName = result.output.name,
+                                outputSizeBytes = result.output.sizeBytes,
+                            )
                         }
 
                         is CodecResult.Failure -> {
                             failed++
-                            _state.update { st ->
-                                st.copy(
-                                    overall = (index + 1f) / total,
-                                    progress = null,
-                                    tasks = st.tasks.map {
-                                        if (it.id == task.id) {
-                                            it.copy(
-                                                status = BatchStatus.Failed,
-                                                progress = null,
-                                                stage = null,
-                                                message = result.message,
-                                            )
-                                        } else {
-                                            it
-                                        }
-                                    },
-                                )
+                            _local.update {
+                                it.copy(overall = (index + 1f) / total, progress = null)
                             }
+                            workspace.updateQueueEntry(
+                                taskId = entry.id,
+                                state = QueueEntryState.Failed,
+                                progress = null,
+                                stageLabel = null,
+                                message = result.message,
+                            )
                         }
                     }
                 }
 
-                _state.update {
+                _local.update {
                     it.copy(
                         running = false,
                         stage = null,
@@ -258,23 +316,25 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             } catch (cancel: CancellationException) {
-                // 用户主动取消：把正在处理的那一项退回"等待"，方便再次开始
-                val id = currentId
-                _state.update { st ->
-                    st.copy(
+                // 用户主动取消：把正在处理的那一项退回“等待”，方便再次开始
+                val id = currentTaskId
+                if (id != null) {
+                    workspace.updateQueueEntry(
+                        taskId = id,
+                        state = QueueEntryState.Queued,
+                        progress = null,
+                        stageLabel = null,
+                        message = null,
+                    )
+                }
+                _local.update {
+                    it.copy(
                         running = false,
                         stage = null,
                         progress = null,
                         overall = null,
                         currentIndex = 0,
                         batchTotal = 0,
-                        tasks = st.tasks.map {
-                            if (id != null && it.id == id && it.status == BatchStatus.Running) {
-                                it.copy(status = BatchStatus.Pending, progress = null, stage = null)
-                            } else {
-                                it
-                            }
-                        },
                     )
                 }
                 throw cancel
@@ -287,7 +347,11 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
     fun cancelDecode() {
         workJob?.cancel()
         workJob = null
-        _state.update {
+        // 同步把仍在 Running 的条目退回 Queued，避免取消后徽标卡在“转码中”
+        workspace.snapshot().transcodeQueue.filter { it.state == QueueEntryState.Running }.forEach { entry ->
+            workspace.updateQueueEntry(entry.id, QueueEntryState.Queued, progress = null, stageLabel = null)
+        }
+        _local.update {
             it.copy(
                 running = false,
                 stage = null,
@@ -305,9 +369,9 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshOutputs() {
         viewModelScope.launch {
-            _state.update { it.copy(loadingOutputs = true) }
+            _local.update { it.copy(loadingOutputs = true) }
             val items = codec.listOutputs(encode = false)
-            _state.update { it.copy(outputs = items, loadingOutputs = false) }
+            _local.update { it.copy(outputs = items, loadingOutputs = false) }
         }
     }
 
@@ -315,10 +379,47 @@ class DecodeViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ok = codec.delete(item)
             if (!ok) {
-                _state.update { it.copy(isError = true, message = "删除失败：${item.name}") }
+                _local.update { it.copy(isError = true, message = "删除失败：${item.name}") }
             }
             refreshOutputs()
         }
+    }
+}
+
+/** 把 Workspace 的队列与元数据投影成现有 UI 组件使用的 [BatchTask]（纯映射，不存状态）。 */
+private fun projectQueueTasks(ws: WorkspaceState): List<BatchTask> {
+    val itemsByUri = ws.items.associateBy { it.uriString }
+    return ws.transcodeQueue.map { entry ->
+        val item = itemsByUri[entry.uriString]
+        val uriString = entry.uriString
+        val output = if (entry.outputPath != null && entry.outputName != null) {
+            OutputItem(
+                path = entry.outputPath,
+                name = entry.outputName,
+                sizeBytes = entry.outputSizeBytes ?: 0L,
+                lastModified = 0L,
+            )
+        } else {
+            null
+        }
+        BatchTask(
+            id = entry.id,
+            file = PickedFile(
+                uri = Uri.parse(uriString),
+                name = item?.name ?: uriString.substringAfterLast('/'),
+                sizeBytes = item?.sizeBytes ?: 0L,
+            ),
+            status = when (entry.state) {
+                QueueEntryState.Queued -> BatchStatus.Pending
+                QueueEntryState.Running -> BatchStatus.Running
+                QueueEntryState.Success -> BatchStatus.Success
+                QueueEntryState.Failed -> BatchStatus.Failed
+            },
+            progress = entry.progress,
+            stage = entry.stageLabel,
+            message = entry.message,
+            output = output,
+        )
     }
 }
 
@@ -331,3 +432,6 @@ internal fun summarize(action: String, success: Int, failed: Int): String = when
 
 /** 文件夹扫描时认作 Silk 的扩展名 */
 private val SILK_EXTENSIONS = setOf("slk", "silk", "amr")
+
+/** 转码进度最小发射间隔（ms）：兼顾进度条流畅与主线程帧预算。 */
+private const val PROGRESS_EMIT_INTERVAL_MS = 80L

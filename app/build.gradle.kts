@@ -186,4 +186,9 @@ dependencies {
 
     // ---------------- 真实 MP3 编码（纯 Java 的 LAME 移植，无 native 依赖） ----------------
     implementation("de.sciss:jump3r:$jump3rVersion")
+
+    // ---------------- 本地 JVM 单元测试（仅测试作用域，不打包进 APK） ----------------
+    // 纯算法 / 缓存 / Workspace / 播放器状态机均不依赖 android.*，直接在本地 JVM 上跑 JUnit4
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }

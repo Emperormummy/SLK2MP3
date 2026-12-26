@@ -33,9 +33,11 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.emperormummy.silk.core.SilkStorage
+import com.emperormummy.silk.MxApplication
 import com.emperormummy.silk.ui.components.LocalFlowBackgroundEnabled
 import com.emperormummy.silk.ui.navigation.AppNavHost
 import com.emperormummy.silk.ui.navigation.Screen
+import com.emperormummy.silk.ui.navigation.navigateSingleInstance
 import com.emperormummy.silk.ui.navigation.rememberAppBackStack
 import com.emperormummy.silk.ui.screens.DecodeScreen
 import com.emperormummy.silk.ui.screens.EncodeScreen
@@ -43,6 +45,7 @@ import com.emperormummy.silk.ui.screens.LicenseScreen
 import com.emperormummy.silk.ui.screens.MainScreen
 import com.emperormummy.silk.ui.screens.MainTab
 import com.emperormummy.silk.ui.screens.PermissionGate
+import com.emperormummy.silk.ui.screens.PreviewScreen
 import com.emperormummy.silk.ui.theme.SilkTheme
 import com.emperormummy.silk.ui.vm.SettingsViewModel
 import java.util.concurrent.atomic.AtomicBoolean
@@ -194,7 +197,8 @@ class MainActivity : ComponentActivity() {
             { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) }
         }
         val onNavigate: (Screen) -> Unit = remember(backStack) {
-            { screen -> if (backStack.lastOrNull() != screen) backStack.add(screen) }
+            // 单实例跳转：若目标已在栈内则 pop 回已有实例，绝不产生重复 Screen key（否则 NavDisplay 崩溃）
+            { screen -> navigateSingleInstance(backStack, screen) }
         }
 
         /*
@@ -255,6 +259,7 @@ class MainActivity : ComponentActivity() {
                 tab = tab,
                 onTabChange = onTabChange,
                 onOpenDecoder = { onNavigate(Screen.Decode) },
+                onOpenPreview = { onNavigate(Screen.Preview) },
                 onOpenEncoder = { onNavigate(Screen.Encode) },
                 onOpenLicense = { onNavigate(Screen.License) },
                 onOpenChangelog = { openUrl(context, "https://github.com/Emperormummy/SLK2MP3/releases") },
@@ -265,9 +270,26 @@ class MainActivity : ComponentActivity() {
                 onForcePredictiveBackChange = onForcePredictiveBackChange,
             )
 
-            Screen.Decode -> DecodeScreen(dark = dark, onBack = onBack)
+            Screen.Decode -> DecodeScreen(
+                dark = dark,
+                onBack = onBack,
+                onOpenPreview = { uriString ->
+                    // 反向入口：仅在选中项确实不同时才更新 Workspace 选中项（同 URI 不写状态、不触发全局重发），
+                    // 再通过单实例导航跳回预览页（栈内已有 Preview 时 pop 回去，绝不重复入栈）。
+                    val workspace = (context.applicationContext as? MxApplication)?.voiceWorkspace
+                    if (workspace != null && workspace.snapshot().previewSelection != uriString) {
+                        workspace.selectPreview(uriString)
+                    }
+                    onNavigate(Screen.Preview)
+                },
+            )
             Screen.Encode -> EncodeScreen(dark = dark, onBack = onBack)
             Screen.License -> LicenseScreen(dark = dark, onBack = onBack)
+            Screen.Preview -> PreviewScreen(
+                dark = dark,
+                onBack = onBack,
+                onOpenTranscode = { onNavigate(Screen.Decode) },
+            )
         }
     }
 

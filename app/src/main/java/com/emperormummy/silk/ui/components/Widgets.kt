@@ -247,6 +247,8 @@ fun FileQueuePanel(
     onAddFolder: (() -> Unit)? = null,
     /** 正在扫描文件夹 */
     scanning: Boolean = false,
+    /** 非空时，对未在转码的 SLK/AMR 队列项显示「预览」入口（跳回语音预览页并定位）；编码页不传则隐藏 */
+    onPreviewTask: ((BatchTask) -> Unit)? = null,
 ) {
     // 队列折叠：文件一多，整列铺开会把「开始解码」挤到屏幕外，所以默认只露第一条
     var expanded by remember { mutableStateOf(false) }
@@ -348,6 +350,9 @@ fun FileQueuePanel(
                     dark = dark,
                     removable = enabled,
                     onRemove = { onRemove(tasks.first().id) },
+                    onPreview = if (onPreviewTask != null && tasks.first().status != BatchStatus.Running) {
+                        { onPreviewTask(tasks.first()) }
+                    } else null,
                 )
 
                 if (collapsible) {
@@ -385,6 +390,9 @@ fun FileQueuePanel(
                                     dark = dark,
                                     removable = enabled,
                                     onRemove = { onRemove(task.id) },
+                                    onPreview = if (onPreviewTask != null && task.status != BatchStatus.Running) {
+                                        { onPreviewTask(task) }
+                                    } else null,
                                 )
                             }
                         }
@@ -615,6 +623,7 @@ private fun QueueRow(
     dark: Boolean,
     removable: Boolean,
     onRemove: () -> Unit,
+    onPreview: (() -> Unit)? = null,
 ) {
     val statusKind = when (task.status) {
         BatchStatus.Pending -> STATUS_PENDING
@@ -698,6 +707,25 @@ private fun QueueRow(
                 color = secondary,
                 maxLines = 2,
             )
+        }
+
+        if (onPreview != null) {
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.12f))
+                    .clickable(onClick = onPreview)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "预览",
+                    fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
         }
 
         if (removable) {

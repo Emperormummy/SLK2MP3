@@ -30,6 +30,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import top.yukonga.miuix.kmp.material.RuntimeShader
 import top.yukonga.miuix.kmp.material.asBrush
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
@@ -53,6 +58,33 @@ import kotlin.math.sin
  * 退化策略：RuntimeShader 不可用或编译失败（个别 ROM / GPU）时，自动回退到
  * 原来的极光渐变 + 三个径向光斑，保证任何设备都有背景、不会黑屏。
  */
+
+/**
+ * 环境背景动画限帧：色点漂移周期是 5~24 秒的低频运动，15fps 与 30/60fps 肉眼几乎无差，
+ * 但背景每动一帧页面上所有玻璃模糊面板都要跟着重新模糊一次——把帧率减半以上能直接砍掉一半以上
+ * 的着色器与模糊开销；同时生命周期不在 STARTED 之上（切后台/被完全覆盖）时暂停采样帧。
+ */
+private const val AMBIENT_BG_FPS = 15L
+
+private suspend fun runAmbientClock(
+    lifecycle: androidx.lifecycle.Lifecycle,
+    onTime: (Float) -> Unit,
+) {
+    var lastEmit = 0L
+    val minDeltaNanos = 1_000_000_000L / AMBIENT_BG_FPS
+    while (currentCoroutineContext().isActive) {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            delay(200L)
+            continue
+        }
+        withFrameNanos { now ->
+            if (now - lastEmit >= minDeltaNanos) {
+                lastEmit = now
+                onTime((now - FLOW_EPOCH_NANOS) / 1_000_000_000f)
+            }
+        }
+    }
+}
 
 /** 暗色底色，与 `AppNav.kt` 里的 `AURORA_TOP_DARK` 同值（NavDisplay 的补缝色）。 */
 private val BASE_DARK: Color = Color(0xFF070B12)
@@ -101,20 +133,10 @@ fun MiuixFlowLightBackground(
 
     // 用普通状态 + 逐帧写：只有 Canvas 的 draw 阶段读它，所以每帧只触发重绘、不触发重组
     var timeSec by remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (shaderSupported) {
-        LaunchedEffect(Unit) {
-            var lastEmit = 0L
-            // 限到 30fps：色点漂移是低频运动，30fps 看不出差别；
-            // 而背景每变一帧，所有玻璃面板都要重新模糊一次，减半能明显降功耗。
-            val minDeltaNanos = 1_000_000_000L / 30L
-            while (true) {
-                withFrameNanos { now ->
-                    if (now - lastEmit >= minDeltaNanos) {
-                        lastEmit = now
-                        timeSec = (now - FLOW_EPOCH_NANOS) / 1_000_000_000f
-                    }
-                }
-            }
+        LaunchedEffect(lifecycle) {
+            runAmbientClock(lifecycle) { t -> timeSec = t }
         }
     }
 
@@ -477,18 +499,10 @@ fun Modifier.flowLightSurface(
     val shaderSupported = remember { isRuntimeShaderSupported() }
 
     var timeSec by remember { mutableFloatStateOf(0f) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     if (shaderSupported) {
-        LaunchedEffect(Unit) {
-            var lastEmit = 0L
-            val minDeltaNanos = 1_000_000_000L / 30L
-            while (true) {
-                withFrameNanos { now ->
-                    if (now - lastEmit >= minDeltaNanos) {
-                        lastEmit = now
-                        timeSec = (now - FLOW_EPOCH_NANOS) / 1_000_000_000f
-                    }
-                }
-            }
+        LaunchedEffect(lifecycle) {
+            runAmbientClock(lifecycle) { t -> timeSec = t }
         }
     }
 
@@ -613,10 +627,10 @@ fun LegacyAuroraBackground(
     modifier: Modifier = Modifier,
 ) {
     var timeSec by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            withFrameNanos { now -> timeSec = (now - FLOW_EPOCH_NANOS) / 1_000_000_000f }
-        }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // 原来这里是每帧都写 timeSec（高刷屏 90/120fps 全屏径向渐变重绘！），统一收敛到环境时钟限帧
+    LaunchedEffect(lifecycle) {
+        runAmbientClock(lifecycle) { t -> timeSec = t }
     }
 
     Canvas(

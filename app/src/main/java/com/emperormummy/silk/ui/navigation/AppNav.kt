@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -50,7 +49,7 @@ import kotlin.math.roundToInt
  * [Home] 是主界面（三个 Tab：转换 / 设置 / 关于），[Decode] / [Encode] / [License] 都是
  * 压在它上面的二级页——二级页全屏、没有底部悬浮栏，返回时整页退场。
  */
-enum class Screen : NavKey { Home, Decode, Encode, License }
+enum class Screen : NavKey { Home, Decode, Encode, License, Preview }
 
 
 /**
@@ -58,7 +57,7 @@ enum class Screen : NavKey { Home, Decode, Encode, License }
  *
  * 不用 miuix 的 `rememberNavBackStack`：它内部走 kotlinx.serialization 的
  * `serializer<List<T>>()`，要求路由类型是 `@Serializable`（还要加序列化插件）。
- * 这里的路由就是一个 4 值枚举，手写 Saver 更省事，也不会给构建引入新插件。
+ * 这里的路由是一个小枚举（含新增的 Preview），手写 Saver 更省事，也不会给构建引入新插件。
  */
 private val NavStackSaver: Saver<NavBackStack, List<String>> = Saver(
     save = { stack -> stack.mapNotNull { key -> (key as? Screen)?.name } },
@@ -67,8 +66,10 @@ private val NavStackSaver: Saver<NavBackStack, List<String>> = Saver(
 
 /** 把存下来的名字还原成栈；任何非法值都丢掉，空栈回退到 [Screen.Home]。 */
 private fun restoreStack(names: List<String>): NavBackStack {
+    // distinct() 兜底保证恢复出的栈不含重复 Screen（NavDisplay 要求 contentKey 唯一）
     val restored: List<NavKey> = names
         .mapNotNull { name -> runCatching { Screen.valueOf(name) }.getOrNull() }
+        .distinct()
         .ifEmpty { listOf(Screen.Home) }
     // SnapshotStateList<Screen> 不能当 SnapshotStateList<NavKey> 用（不变型），
     // 所以先建一个 NavKey 的列表再 addAll，而不是 restored.toMutableStateList()
@@ -93,8 +94,10 @@ fun rememberAppBackStack(): NavBackStack =
  * - 栈深 > 1 时通过 navigationevent 注册预测返回，把手势进度 1:1 映射成 `animatedTop`；
  * - 栈深 == 1 时不注册（`enabled = backStack.size > 1`），返回事件直接落到系统，
  *   由系统播「退出应用」的预测动画；
- * - 容器上还挂了一层「全屏横滑返回」（内部 `Modifier.navSwipeDismiss`，不是只贴边的热区），
- *   与系统手势共用同一个驱动值，两条路看到的动画完全一致。
+ * - **关闭**应用内全屏横滑返回（`swipeDismiss` / `dismissDirection` 均为 [NavSwipeDirection.None]）。
+ *   Miuix 的 `navSwipeDismissImpl` 是整个屏幕任意位置左滑都触发的自绘手势，会和正常浏览/波形拖动
+ *   冲突；关闭它后，从屏幕左右边缘发起的系统预测性返回手势不受影响（仍由
+ *   `PredictiveBackHandlerWithSessions` 独立接管，21 种返回动画风格照常生效）。
  *
  * @param backStack 页面栈，至少要有 1 个元素
  * @param modifier 宿主的 Modifier
@@ -114,15 +117,7 @@ fun AppNavHost(
     // NavDisplay 明确要求非空栈；理论上 Saver 已经保证，这里只是防御性返回
     if (backStack.isEmpty()) return
 
-    val layoutDirection = LocalLayoutDirection.current
     val cornerRadius = rememberNavSystemCornerRadius()
-
-    // 物理方向，不随布局镜像：LTR 的「返回」是手指向右划，RTL 是向左划
-    val swipeDirection = if (layoutDirection == LayoutDirection.Rtl) {
-        NavSwipeDirection.RightToLeft
-    } else {
-        NavSwipeDirection.LeftToRight
-    }
 
     val dark = isSystemInDarkTheme()
 
@@ -140,26 +135,24 @@ fun AppNavHost(
     // 背景层在绘制阶段读实时进度（延迟读，不触发重组，见 FlipCreeper.kt）。
     val flipProbe = remember { FlipBackProbe() }
 
-    // 两种路径都用 Kotlin 接口委托：Miuix 直接委托 MiuixDefault（只覆写 dismissDirection，
-    // 预设里它是 None，也就是默认不允许横滑返回）；其余 20 种风格见 customBackTransition()。
+    // 两种路径都用 Kotlin 接口委托：dismissDirection 统一显式设为 None，禁用容器级全屏触摸横滑返回。
     // style 是 remember 的 key：切换风格只重建这个 transition 实例。
     val transition: NavTransition =
-        remember(layoutDirection, swipeDirection, style, cornerRadius, dark, flowEnabled) {
+        remember(style, cornerRadius, dark, flowEnabled) {
             val base: NavTransition = when (style) {
-                BackAnimationStyle.Miuix -> object : NavTransition by NavTransitions.MiuixDefault {
-                    override val dismissDirection: NavSwipeDirection = swipeDirection
-                }
-
+                BackAnimationStyle.Miuix -> NavTransitions.MiuixDefault
                 else -> customBackTransition(
                     style = style,
-                    swipeDirection = swipeDirection,
                     systemCornerRadius = cornerRadius,
                     dark = dark,
                     flowEnabled = flowEnabled,
                     probe = flipProbe,
                 )
             }
-            base
+            // 双保险：即便预设未来改了 dismissDirection，这里也强制关闭应用内全屏横滑
+            object : NavTransition by base {
+                override val dismissDirection: NavSwipeDirection = NavSwipeDirection.None
+            }
         }
 
     // dimAmount = 0.1：改造前下层页面被压暗 10%，这里保持同样的观感。
@@ -207,17 +200,13 @@ fun AppNavHost(
             transition = transition,
             effects = effects,
         ) {
-            entry<Screen>(swipeDismiss = swipeDirection) { screen ->
+            entry<Screen>(swipeDismiss = NavSwipeDirection.None) { screen ->
                 /*
-                 * ViewModel 作用域钉回 Activity。
-                 *
-                 * NavDisplay 默认给每个 entry 一个独立的 ViewModelStore（页面出栈就清掉），
-                 * 而 DecodeViewModel / EncodeViewModel 的批处理任务跑在 viewModelScope 上：
-                 * 用户从解码页返回首页时，entry 卸载 → 批处理被取消，这是不能接受的行为退化。
-                 * 显式 provide Activity 作为 LocalViewModelStoreOwner，屏幕里的 `viewModel()`
-                 * 就仍然取到 Activity 作用域的那个实例，与改造前完全一致。
-                 *
-                 * 取不到 ComponentActivity 时（极端情况）就不 provide，退回到 miuix 的 entry 作用域。
+                 * ViewModel 作用域统一钉回 Activity：
+                 * - Decode/Encode 的批处理跑在 viewModelScope 上，返回首页后仍要继续转码，不能随 entry 出栈被取消；
+                 * - Preview 钉在 Activity 后，离开预览页（去转码页或出栈再进）时内存中的波形、详情与缓存 PCM 引用
+                 *   全部保留，回来时第 0 帧即可直接渲染、无需重新加载；AudioTrack 的释放由 PreviewScreen 的
+                 *   DisposableEffect 负责（离开页面即释放，切后台再回也不漏声音），不会因跨页面驻留而漏音。
                  */
                 val context = LocalContext.current
                 val activity = context as? ComponentActivity
@@ -316,14 +305,12 @@ internal fun isBackDirection(scope: NavTransitionScope): Boolean =
  * `motion` 只有弹性/弹跳两种风格换成欠阻尼弹簧，其余用默认。
  *
  * @param style 选中的返回动画
- * @param swipeDirection 横滑返回的物理方向（LTR LeftToRight / RTL RightToLeft）
  * @param systemCornerRadius 设备屏幕圆角，仅用于「前进方向」补回宿主的 leading 圆角裁剪
  * @param dark 深色主题（ChatGPT 渐隐补背景时要选对调色板）
  * @param flowEnabled 「动态流光背景」开关（关掉时补背景要退回极光渐变，否则拼缝处颜色对不上）
  */
 private fun customBackTransition(
     style: BackAnimationStyle,
-    swipeDirection: NavSwipeDirection,
     systemCornerRadius: Dp,
     dark: Boolean,
     flowEnabled: Boolean,
@@ -341,7 +328,7 @@ private fun customBackTransition(
     }
     return object : NavTransition by base {
 
-        override val dismissDirection: NavSwipeDirection = swipeDirection
+        override val dismissDirection: NavSwipeDirection = NavSwipeDirection.None
 
         override val motion: NavMotion = settleMotion
 

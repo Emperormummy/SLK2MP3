@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -44,7 +45,6 @@ import com.emperormummy.silk.core.EncodeOptions
 import com.emperormummy.silk.core.OutputFormat
 import com.emperormummy.silk.core.OutputItem
 import com.emperormummy.silk.core.SilkStorage
-import com.emperormummy.silk.ui.components.MiuixHollowUpArrow
 import com.emperormummy.silk.ui.components.MiuixSymbol
 import com.emperormummy.silk.ui.components.FileQueuePanel
 import com.emperormummy.silk.ui.components.FlowLightButton
@@ -69,7 +69,6 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.glass.GlassTopAppBar
-import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -169,8 +168,11 @@ fun EncodeScreen(
                             // actions 容器是零间距 Row，给右侧留 8dp 间距，让按钮整体左移、不贴合刷新按钮
                             modifier = Modifier.padding(end = 8.dp),
                         ) {
-                            MiuixHollowUpArrow(
+                            // 普通线性箭头：Back（左向线箭头）顺时针转 90° 变向上，默认 Demibold 字重与其他图标一致
+                            MiuixSymbol(
+                                symbol = MiuixIcons.Symbol.Back,
                                 contentDescription = "回到顶部",
+                                modifier = Modifier.size(24.dp).rotate(90f),
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
                         }
