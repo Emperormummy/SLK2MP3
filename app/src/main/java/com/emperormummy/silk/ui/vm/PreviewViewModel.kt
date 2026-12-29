@@ -68,6 +68,8 @@ data class PreviewUiState(
     val bitrateKbps: Double? = null,
     val bitrateIsEstimate: Boolean = true,
     val cacheStatusText: String = "未使用缓存",
+    val selectionMode: Boolean = false,
+    val checkedUris: Set<String> = emptySet(),
     val message: String? = null,
     val isErrorMessage: Boolean = false,
 ) {
@@ -623,15 +625,43 @@ class PreviewViewModel(application: Application) : AndroidViewModel(application)
         _ui.value = PreviewUiState(phase = PreviewPhase.Waveform)
     }
 
-    // ---------------------------------------------------------------- 发送到解码
+    // ---------------------------------------------------------------- 多选与「发送到解码」
+
+    fun toggleSelectionMode() {
+        val next = !_ui.value.selectionMode
+        _ui.update { it.copy(selectionMode = next, checkedUris = if (next) it.checkedUris else emptySet()) }
+    }
+
+    fun toggleChecked(uriString: String) {
+        _ui.update { st ->
+            val next = st.checkedUris.toMutableSet()
+            if (!next.add(uriString)) next.remove(uriString)
+            st.copy(selectionMode = true, checkedUris = next)
+        }
+    }
+
+    fun toggleSelectAll() {
+        val allSendable = workspace.snapshot().items.filter { it.decodable }.map { it.uriString }.toSet()
+        _ui.update { st ->
+            val allChecked = allSendable.isNotEmpty() && allSendable.all { it in st.checkedUris }
+            st.copy(
+                selectionMode = true,
+                checkedUris = if (allChecked) emptySet() else allSendable,
+            )
+        }
+    }
 
     /**
-     * 发送当前选中文件到转码（幂等入队，不自动开始转码）。
-     * 只写 Workspace 队列，不触发本页 `_ui` 重组——列表项「未发送/已发送」徽标由 Workspace 状态流自动同步。
+     * 发送到解码（幂等入队，不自动开始转码）：
+     * 非多选模式发送当前选中文件；多选模式发送勾选集合。入队后退出多选模式。
      */
     fun sendToTranscode(): SendResult {
-        val uri = _ui.value.selectedUri
-        val res = workspace.sendToTranscode(listOfNotNull(uri))
+        val state = _ui.value
+        val uris = if (state.selectionMode) state.checkedUris.toList() else listOfNotNull(state.selectedUri)
+        val res = workspace.sendToTranscode(uris)
+        if (res.added > 0 && state.selectionMode) {
+            _ui.update { it.copy(selectionMode = false, checkedUris = emptySet()) }
+        }
         return res
     }
 

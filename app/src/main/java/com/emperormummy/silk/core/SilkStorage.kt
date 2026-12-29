@@ -41,10 +41,10 @@ object SilkStorage {
         }
     }
 
-    /** 默认根目录：/storage/emulated/0/Silk解码器 */
+    /** 默认根目录：/storage/emulated/0/SLK2MP3 */
     @Suppress("DEPRECATION")
     val defaultRootDir: File
-        get() = File(Environment.getExternalStorageDirectory(), "Silk解码器")
+        get() = File(Environment.getExternalStorageDirectory(), "SLK2MP3")
 
     /** 当前生效的输出根目录（用户自定义优先）。 */
     val rootDir: File

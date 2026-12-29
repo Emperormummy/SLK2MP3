@@ -34,7 +34,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 存储权限守门页。
  *
  * 保持旧逻辑的语义（Android 11+ 需要 MANAGE_EXTERNAL_STORAGE，否则无法写入
- * `Silk解码器/` 目录），但把"拒绝就 System.exit"改成了一个可重试的玻璃卡片。
+ * `SLK2MP3/` 目录），但把"拒绝就 System.exit"改成了一个可重试的玻璃卡片。
  */
 @Composable
 fun PermissionGate(
@@ -70,7 +70,7 @@ fun PermissionGate(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "解码与编码的输入输出都直接读写本地目录（Silk解码器/），因此需要「所有文件访问权限」。应用不联网，也不会收集任何信息。",
+                text = "解码与编码的输入输出都直接读写本地目录（SLK2MP3/），因此需要「所有文件访问权限」。应用不联网，也不会收集任何信息。",
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,

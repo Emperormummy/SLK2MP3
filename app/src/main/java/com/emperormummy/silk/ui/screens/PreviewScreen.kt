@@ -53,17 +53,19 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -92,6 +94,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.flow.StateFlow
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -106,6 +109,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Add
 import top.yukonga.miuix.kmp.icon.symbol.Back
 import top.yukonga.miuix.kmp.icon.symbol.ExpandLess
 import top.yukonga.miuix.kmp.icon.symbol.ExpandMore1
+import top.yukonga.miuix.kmp.icon.symbol.MultiSelect
 import top.yukonga.miuix.kmp.icon.symbol.Pause
 import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.icon.symbol.Play
@@ -115,10 +119,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /** 播放头竖线与当前播放时间使用的红色，深浅主题下都醒目。 */
 private val PlaybackRed: Color = Color(0xFFE53935)
 
-/**
- * 已播放波形染色的周期彩虹色板：首尾同为红色，保证按周期平铺时首尾平滑相接、没有色阶断层。
- * 每过一小段（56dp）就完整走完一遍「红→橙→黄→绿→青→蓝→紫→品红→红」。
- */
+/** 已播放波形染色的一整条彩虹色板（从左到右一条完整彩虹：红→橙→黄→绿→青→蓝→紫）。 */
 private val WaveformRainbowColors: List<Color> = listOf(
     Color(0xFFFF3B30), // 红
     Color(0xFFFF9500), // 橙
@@ -127,8 +128,6 @@ private val WaveformRainbowColors: List<Color> = listOf(
     Color(0xFF32ADE6), // 青
     Color(0xFF007AFF), // 蓝
     Color(0xFFAF52DE), // 紫
-    Color(0xFFFF2D55), // 品红
-    Color(0xFFFF3B30), // 回到红（闭合循环）
 )
 
 /**
@@ -224,6 +223,16 @@ fun PreviewScreen(
                 },
                 actions = {
                     GlassIconButton(
+                        onClick = viewModel::toggleSelectionMode,
+                        modifier = Modifier.padding(end = 4.dp),
+                    ) {
+                        MiuixSymbol(
+                            symbol = MiuixIcons.Symbol.MultiSelect,
+                            contentDescription = if (ui.selectionMode) "退出多选" else "多选",
+                            tint = if (ui.selectionMode) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                    GlassIconButton(
                         onClick = { picker.launch(arrayOf("*/*")) },
                         modifier = Modifier.padding(end = 8.dp),
                     ) {
@@ -261,7 +270,6 @@ fun PreviewScreen(
                         backdrop = backdrop,
                         dark = dark,
                         onPick = { picker.launch(arrayOf("*/*")) },
-                        modifier = Modifier.weight(1f),
                     )
                 } else {
                     FileMasterListCard(
@@ -269,7 +277,15 @@ fun PreviewScreen(
                         dark = dark,
                         items = wsState.items,
                         selectedUri = ui.selectedUri,
-                        onSelect = { item -> viewModel.selectFile(item.uriString) },
+                        selectionMode = ui.selectionMode,
+                        checkedUris = ui.checkedUris,
+                        onSelect = { item ->
+                            // 多选模式下点击整行只切换勾选，不切换当前预览；普通模式才切换预览
+                            if (ui.selectionMode) viewModel.toggleChecked(item.uriString)
+                            else viewModel.selectFile(item.uriString)
+                        },
+                        onToggleCheck = { viewModel.toggleChecked(it.uriString) },
+                        onToggleSelectAll = viewModel::toggleSelectAll,
                     )
 
                     Spacer(Modifier.height(10.dp))
@@ -307,48 +323,59 @@ fun PreviewScreen(
                 }
             }
 
-            // 右下角唯一发送入口：Miuix 胶囊形 FloatingActionButton（无底栏、无多选）
-            val canSend = ui.selectedUri != null && ui.decodable && ui.phase != PreviewPhase.Loading
-            FloatingActionButton(
-                onClick = {
-                    if (!canSend) return@FloatingActionButton
-                    val res = viewModel.sendToTranscode()
-                    when {
-                        res.added > 0 -> onOpenTranscode()
-                        res.duplicates > 0 -> {
-                            Toast.makeText(
-                                context,
-                                "已在转码队列（${res.duplicates} 个文件未重复添加）",
-                                Toast.LENGTH_SHORT,
-                            ).show()
+            // 右下角唯一发送入口：输入文件后再显示，蓝底白字，无独立底栏
+            val canSend = if (ui.selectionMode) {
+                ui.checkedUris.isNotEmpty()
+            } else {
+                ui.decodable && ui.phase != PreviewPhase.Loading
+            }
+            if (wsState.items.isNotEmpty() && ui.selectedUri != null) {
+                FloatingActionButton(
+                    onClick = {
+                        if (!canSend) return@FloatingActionButton
+                        val res = viewModel.sendToTranscode()
+                        when {
+                            res.added > 0 -> onOpenTranscode()
+                            res.duplicates > 0 -> {
+                                Toast.makeText(
+                                    context,
+                                    "已在转码队列（${res.duplicates} 个文件未重复添加）",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                            res.skippedUndecodable > 0 -> {
+                                Toast.makeText(context, "所选文件不可解码，未加入转码队列", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                        res.skippedUndecodable > 0 -> {
-                            Toast.makeText(context, "所选文件不可解码，未加入转码队列", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = inner.calculateBottomPadding() + 20.dp),
-                shape = RoundedCornerShape(50),
-                containerColor = if (canSend) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    MiuixTheme.colorScheme.disabledSecondaryVariant
-                },
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = inner.calculateBottomPadding() + 20.dp),
+                    shape = RoundedCornerShape(50),
+                    containerColor = if (canSend) {
+                        MiuixTheme.colorScheme.primary
+                    } else {
+                        MiuixTheme.colorScheme.disabledSecondaryVariant
+                    },
                 ) {
-                    MiuixSymbol(
-                        symbol = MiuixIcons.Symbol.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MiuixTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(text = "发送到解码", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MiuixSymbol(
+                            symbol = MiuixIcons.Symbol.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = Color.White,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (ui.selectionMode) "发送选中 (${ui.checkedUris.size})" else "发送到解码",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                        )
+                    }
                 }
             }
         }
@@ -364,52 +391,62 @@ private fun EmptyWorkspaceState(
     backdrop: LayerBackdrop,
     dark: Boolean,
     onPick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     GlassPanel(
         backdrop = backdrop,
         dark = dark,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 18.dp),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(24.dp))
             MiuixSymbol(
                 symbol = MiuixIcons.Symbol.SoundWave,
                 contentDescription = null,
-                modifier = Modifier.size(56.dp),
+                modifier = Modifier.size(44.dp),
                 tint = MiuixTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(16.dp))
-            Text(text = "语音预览", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+            Text(text = "语音预览", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "选择 .slk / .silk 或内容为 SILK 的 .amr 语音文件，查看波形、文件详情并直接试听 PCM，确认后一键发送到转码。",
-                fontSize = 13.sp,
+                text = "选择 .slk / .silk 或内容为 SILK 的 .amr 语音文件，查看波形、文件详情并直接试听 PCM。",
+                fontSize = 12.sp,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
-                text = "注意：标准 AMR-NB / AMR-WB（#!AMR 头）不在现有解码器支持范围内，仅支持识别与详情展示，不可解码播放。",
-                fontSize = 11.sp,
+                text = "注：标准 AMR-NB / AMR-WB（#!AMR 头）不在现有解码器支持范围内，仅展示信息、不可解码。",
+                fontSize = 10.sp,
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
             Button(
                 onClick = onPick,
                 colors = ButtonDefaults.buttonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("选择文件", fontSize = 15.sp) }
+            ) { Text("选择文件", fontSize = 14.sp) }
         }
     }
 }
 
 // ------------------------------------------------------------------------------------
-// 顶部文件主列表（头部只保留标题与数量，不放冗余的多选/添加按钮）
+// 顶部文件主列表（标题 + 多选勾选，列表内滚动不外溢到整页）
 // ------------------------------------------------------------------------------------
+
+/**
+ * 列表区域嵌套滚动拦截器：子 LazyColumn 滚完后剩余的纵向位移与惯性速度在这里全部消费掉，
+ * 不再向上传给页面滚动容器，避免在文件列表里上下滑动时误触整个页面滚动。
+ */
+private val ListScrollContainment = object : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset =
+        Offset(0f, available.y)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(0f, available.y)
+}
 
 @Composable
 private fun FileMasterListCard(
@@ -417,7 +454,11 @@ private fun FileMasterListCard(
     dark: Boolean,
     items: List<VoiceFileItem>,
     selectedUri: String?,
+    selectionMode: Boolean,
+    checkedUris: Set<String>,
     onSelect: (VoiceFileItem) -> Unit,
+    onToggleCheck: (VoiceFileItem) -> Unit,
+    onToggleSelectAll: () -> Unit,
 ) {
     GlassPanel(
         backdrop = backdrop,
@@ -425,28 +466,49 @@ private fun FileMasterListCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
     ) {
-        Text(
-            text = "文件列表（${items.size}）",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (selectionMode) "文件列表（已选 ${checkedUris.size} / ${items.size}）" else "文件列表（${items.size}）",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectionMode) {
+                val allChecked = items.filter { it.decodable }.let { it.isNotEmpty() && it.all { f -> f.uriString in checkedUris } }
+                Text(
+                    text = if (allChecked) "全不选" else "全选",
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onToggleSelectAll)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 156.dp),
+                .heightIn(max = 148.dp)
+                .nestedScroll(ListScrollContainment),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             items(items = items, key = { it.uriString }) { item ->
                 val isCurrent = item.uriString == selectedUri
+                val isChecked = item.uriString in checkedUris
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(
                             when {
-                                isCurrent -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                selectionMode && isChecked -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                !selectionMode && isCurrent -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 dark -> Color(0x14FFFFFF)
                                 else -> Color(0xB3FFFFFF)
                             },
@@ -455,24 +517,13 @@ private fun FileMasterListCard(
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (isCurrent) {
-                                    MiuixTheme.colorScheme.primary
-                                } else {
-                                    MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isCurrent) {
-                            Text(text = "✓", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                        }
+                    if (selectionMode) {
+                        Checkbox(
+                            if (isChecked) ToggleableState.On else ToggleableState.Off,
+                            { onToggleCheck(item) },
+                        )
+                        Spacer(Modifier.width(10.dp))
                     }
-                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = item.name,
@@ -540,15 +591,6 @@ private fun WaveformPlayerCard(
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )
-            if (ui.sourceInfo != null) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = ui.sourceInfo.formatLabel,
-                    fontSize = 11.sp,
-                    color = MiuixTheme.colorScheme.primary,
-                    maxLines = 1,
-                )
-            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -694,16 +736,35 @@ private fun PlaybackTimeInfo(
             )
         }
         Spacer(Modifier.height(2.dp))
-        Text(
-            text = when {
-                ui.baseBuckets.isEmpty() -> ui.loadStage
-                ui.isLongAudio -> "长音频：流式播放 · 精确跳帧"
-                else -> "点击/拖动波形跳转"
-            },
-            fontSize = 10.sp,
-            color = MiuixTheme.colorScheme.onBackgroundVariant,
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = when {
+                    ui.baseBuckets.isEmpty() -> ui.loadStage
+                    ui.isLongAudio -> "长音频：流式播放 · 精确跳帧"
+                    else -> "点击/拖动波形跳转"
+                },
+                fontSize = 10.sp,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f),
+            )
+            val formatLabel = ui.sourceInfo?.formatLabel
+            if (!formatLabel.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                // 放在总秒数正下方（右对齐）
+                Text(
+                    text = formatLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
@@ -764,14 +825,12 @@ private fun WaveformCanvas(
     var dragFraction by remember(resetKey) { mutableStateOf<Float?>(null) }
     val positionMs by positionMsFlow.collectAsStateWithLifecycle()
     val minHalfHeightPx = with(LocalDensity.current) { 0.6.dp.toPx() }
-    // 周期性彩虹 Brush：每隔 56dp 重复一条完整彩虹；固定锚定在波形坐标 0 处，只创建一次
-    val rainbowPeriodPx = with(LocalDensity.current) { 56.dp.toPx() }
-    val rainbowBrush = remember(rainbowPeriodPx) {
+    // 一整段彩虹 Brush：横跨整个波形宽度从左到右一条完整彩虹，只在画布宽度变化时创建一次
+    val rainbowBrush = remember(canvasSize.width) {
         Brush.horizontalGradient(
             colors = WaveformRainbowColors,
             startX = 0f,
-            endX = rainbowPeriodPx,
-            tileMode = TileMode.Repeated,
+            endX = canvasSize.width.toFloat().coerceAtLeast(1f),
         )
     }
 
@@ -888,7 +947,7 @@ private fun FileDetailsCard(
     dark: Boolean,
     uriString: String,
 ) {
-    var expanded by rememberSaveable(ui.selectedUri) { mutableStateOf(false) }
+    var expanded by rememberSaveable(ui.selectedUri) { mutableStateOf(true) }
     var debugExpanded by rememberSaveable(ui.selectedUri) { mutableStateOf(false) }
     val context = LocalContext.current
 

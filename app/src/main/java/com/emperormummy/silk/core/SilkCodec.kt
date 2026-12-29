@@ -126,7 +126,7 @@ class SilkCodec(private val context: Context) {
     // ---------------------------------------------------------------- 解码
 
     /**
-     * Silk → PCM（JNI）→ 封装音频 → 落盘到 `Silk解码器/解码`。
+     * Silk → PCM（JNI）→ 封装音频 → 落盘到 `SLK2MP3/解码`。
      *
      * 解码参数与旧实现完全一致（[SilkCoder.decode] 的默认 24000Hz / loss 0），
      * 唯一的区别是封装方式：
